@@ -300,6 +300,33 @@ public sealed class DistributedFeaturesTests : IDisposable
         Assert.StartsWith("data: ", line2);
     }
 
+    [Fact]
+    public async Task RootEndpoint_RedirectsBrowsersToSwagger_ReturnsJsonForApiClients_AndServesFaviconNoContent()
+    {
+        using var noRedirectClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        using var htmlReq = new HttpRequestMessage(HttpMethod.Get, "/");
+        htmlReq.Headers.Accept.ParseAdd("text/html,application/xhtml+xml");
+        var htmlRes = await noRedirectClient.SendAsync(htmlReq);
+        Assert.Equal(HttpStatusCode.Redirect, htmlRes.StatusCode);
+        Assert.Equal("/swagger/index.html", htmlRes.Headers.Location?.ToString());
+
+        using var jsonReq = new HttpRequestMessage(HttpMethod.Get, "/");
+        jsonReq.Headers.Accept.ParseAdd("application/json");
+        var jsonRes = await noRedirectClient.SendAsync(jsonReq);
+        Assert.Equal(HttpStatusCode.OK, jsonRes.StatusCode);
+        using var doc = JsonDocument.Parse(await jsonRes.Content.ReadAsStringAsync());
+        Assert.Equal("Library.API", doc.RootElement.GetProperty("service").GetString());
+        Assert.Equal("Running", doc.RootElement.GetProperty("status").GetString());
+        Assert.Equal("/swagger", doc.RootElement.GetProperty("links").GetProperty("swagger").GetString());
+
+        var faviconRes = await noRedirectClient.GetAsync("/favicon.ico");
+        Assert.Equal(HttpStatusCode.NoContent, faviconRes.StatusCode);
+    }
+
     public void Dispose()
     {
         _client.Dispose();

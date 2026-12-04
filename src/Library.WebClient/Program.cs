@@ -78,6 +78,8 @@ app.MapGet("/health", () => Results.Ok(new
     timestampUtc = DateTime.UtcNow
 }));
 
+app.MapGet("/favicon.ico", () => Results.NoContent());
+
 var api = app.MapGroup("/api");
 
 api.MapGet("/health", (HttpContext ctx, ApiProxyService proxy) =>
@@ -206,5 +208,14 @@ api.MapPost("/diagnostics/replay-dlq", (HttpContext ctx, ApiProxyService proxy, 
         : "/diagnostics/replay-dlq";
     return proxy.ForwardBodyAsync(ctx, HttpMethod.Post, path);
 });
+
+app.MapFallback("/api/{**slug}", (HttpContext ctx) => Results.NotFound(new
+{
+    status = StatusCodes.Status404NotFound,
+    title = "Không tìm thấy endpoint API",
+    message = $"Endpoint '{ctx.Request.Path.Value}' không tồn tại trên WebClient proxy."
+}));
+
+app.MapFallbackToFile("index.html");
 
 app.Run();

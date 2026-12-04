@@ -21,6 +21,39 @@ public static class SystemEndpoints
 
     public static IEndpointRouteBuilder MapSystemEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/", (HttpContext ctx) =>
+        {
+            var accept = ctx.Request.Headers.Accept.ToString();
+            if (accept.Contains("text/html", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Redirect("/swagger/index.html");
+            }
+
+            return Results.Ok(new
+            {
+                service = "Library.API",
+                topic = "Đề tài 20 - Hệ thống thư viện và đặt mượn sách phân tán",
+                version = "v1",
+                status = "Running",
+                links = new
+                {
+                    swagger = "/swagger",
+                    health = "/health",
+                    metrics = "/metrics",
+                    books = "/books",
+                    reservations = "/reservations",
+                    users = "/users",
+                    queues = "/queues",
+                    stats = "/stats",
+                    events = "/events/stream"
+                }
+            });
+        })
+        .ExcludeFromDescription();
+
+        app.MapGet("/favicon.ico", () => Results.NoContent())
+            .ExcludeFromDescription();
+
         app.MapGet("/health", async (
             HealthCheckService healthCheckService,
             IOptions<DatabaseOptions> dbOptions,
