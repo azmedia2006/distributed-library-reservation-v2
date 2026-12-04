@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
+using Library.Infrastructure.Messaging;
+using Library.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 
 namespace Library.Infrastructure;
@@ -14,134 +16,271 @@ public record RabbitMqQueueMetrics(
     string DeadLetterQueueName,
     uint DeadLetterMessages);
 
+public record DeadLetterReplayResult(
+    int ReplayedCount,
+    uint RemainingDeadLetterMessages);
+
 public interface IMessagePublisher
 {
-    Task PublishAsync<T>(string exchange, string routingKey, T message, string? correlationId = null, int retryCount = 0);
-    Task PublishRawAsync(string exchange, string routingKey, string rawPayload, string? correlationId = null);
+    Task PublishAsync<T>(
+        string exchange,
+        string routingKey,
+        T message,
+        string? correlationId = null,
+        int retryCount = 0,
+        CancellationToken ct = default);
+
+    Task PublishRawAsync(
+        string exchange,
+        string routingKey,
+        string rawPayload,
+        string? correlationId = null,
+        CancellationToken ct = default);
+
+    Task<DeadLetterReplayResult> ReplayDeadLetterQueueAsync(
+        int maxCount,
+        string correlationId,
+        CancellationToken ct = default);
+
     RabbitMqQueueMetrics GetQueueMetrics();
     bool CheckHealth();
 }
 
-public class RabbitMqPublisher : IMessagePublisher, IDisposable
+public sealed class RabbitMqPublisher(
+    IOptions<RabbitMqOptions> options,
+    ILogger<RabbitMqPublisher> logger) : IMessagePublisher, IDisposable
 {
-    private readonly IConfiguration _configuration;
-    private readonly ILogger<RabbitMqPublisher> _logger;
+    private readonly RabbitMqOptions _options = options.Value;
+    private readonly ILogger<RabbitMqPublisher> _logger = logger;
+    private readonly Lock _lock = new();
     private IConnection? _connection;
     private IModel? _channel;
-    private readonly object _lock = new();
-
-    public RabbitMqPublisher(IConfiguration configuration, ILogger<RabbitMqPublisher> logger)
-    {
-        _configuration = configuration;
-        _logger = logger;
-    }
+    private bool _disposed;
 
     private void EnsureConnectedLocked()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         if (_connection is { IsOpen: true } && _channel is { IsOpen: true })
         {
             return;
         }
 
-        _channel?.Dispose();
-        _connection?.Dispose();
+        ResetConnectionLocked();
 
-        var factory = new ConnectionFactory
-        {
-            HostName = _configuration["RabbitMQ:Host"] ?? "localhost",
-            Port = int.TryParse(_configuration["RabbitMQ:Port"], out var port) ? port : 5672,
-            UserName = _configuration["RabbitMQ:UserName"] ?? "guest",
-            Password = _configuration["RabbitMQ:Password"] ?? "guest",
-            DispatchConsumersAsync = true,
-            AutomaticRecoveryEnabled = true,
-            NetworkRecoveryInterval = TimeSpan.FromSeconds(5)
-        };
-
-        _connection = factory.CreateConnection();
+        var factory = RabbitMqTopology.CreateConnectionFactory(_options, automaticRecovery: false);
+        _connection = factory.CreateConnection("library-publisher");
         _channel = _connection.CreateModel();
 
-        // Dead Letter Exchange & Dead Letter Queue
-        _channel.ExchangeDeclare(RabbitMqConstants.DeadLetterExchangeName, ExchangeType.Direct, durable: true);
-        _channel.QueueDeclare(RabbitMqConstants.DeadLetterQueueName, durable: true, exclusive: false, autoDelete: false);
-        _channel.QueueBind(RabbitMqConstants.DeadLetterQueueName, RabbitMqConstants.DeadLetterExchangeName, RabbitMqConstants.DeadLetterRoutingKey);
+        RabbitMqTopology.EnsureDeclared(_channel);
+        _channel.ConfirmSelect();
 
-        // Main Direct Exchange & Reservation Queue configured with DLX
-        _channel.ExchangeDeclare(RabbitMqConstants.ExchangeName, ExchangeType.Direct, durable: true);
-        var queueArgs = new Dictionary<string, object>
-        {
-            { "x-dead-letter-exchange", RabbitMqConstants.DeadLetterExchangeName },
-            { "x-dead-letter-routing-key", RabbitMqConstants.DeadLetterRoutingKey }
-        };
-        _channel.QueueDeclare(RabbitMqConstants.ReservationQueueName, durable: true, exclusive: false, autoDelete: false, arguments: queueArgs);
-        _channel.QueueBind(RabbitMqConstants.ReservationQueueName, RabbitMqConstants.ExchangeName, RabbitMqConstants.ReservationRoutingKey);
-
-        _logger.LogInformation("Connected to RabbitMQ and verified exchange/queue/DLQ topology.");
+        _logger.LogInformation(
+            "Connected to RabbitMQ ({Host}:{Port}) with Publisher Confirms enabled and topology verified.",
+            _options.Host, _options.Port);
     }
 
-    public Task PublishAsync<T>(string exchange, string routingKey, T message, string? correlationId = null, int retryCount = 0)
+    private void ResetConnectionLocked()
     {
-        var resolvedCorrelationId = string.IsNullOrWhiteSpace(correlationId)
-            ? Guid.NewGuid().ToString()
-            : correlationId;
+        try { _channel?.Dispose(); } catch { /* ignore cleanup error */ }
+        try { _connection?.Dispose(); } catch { /* ignore cleanup error */ }
+        _channel = null;
+        _connection = null;
+    }
+
+    public Task PublishAsync<T>(
+        string exchange,
+        string routingKey,
+        T message,
+        string? correlationId = null,
+        int retryCount = 0,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var resolvedCorrelationId = AuditMessageHelper.SanitizeCorrelationId(correlationId);
         var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message));
+        var confirmTimeout = TimeSpan.FromSeconds(_options.PublishConfirmTimeoutSeconds);
 
         lock (_lock)
         {
-            EnsureConnectedLocked();
-
-            var props = _channel!.CreateBasicProperties();
-            props.Persistent = true;
-            props.ContentType = "application/json";
-            props.CorrelationId = resolvedCorrelationId;
-            props.Timestamp = new AmqpTimestamp(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            props.Headers = new Dictionary<string, object>
+            try
             {
-                { RabbitMqConstants.RetryHeaderName, retryCount }
-            };
+                EnsureConnectedLocked();
 
-            _channel.BasicPublish(
-                exchange: exchange,
-                routingKey: routingKey,
-                basicProperties: props,
-                body: body);
+                var props = _channel!.CreateBasicProperties();
+                props.Persistent = true;
+                props.ContentType = "application/json";
+                props.CorrelationId = resolvedCorrelationId;
+                props.Timestamp = new AmqpTimestamp(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                props.Headers = new Dictionary<string, object>
+                {
+                    [RabbitMqConstants.RetryHeaderName] = retryCount
+                };
+
+                _channel.BasicPublish(
+                    exchange: exchange,
+                    routingKey: routingKey,
+                    mandatory: false,
+                    basicProperties: props,
+                    body: body);
+
+                _channel.WaitForConfirmsOrDie(confirmTimeout);
+            }
+            catch
+            {
+                ResetConnectionLocked();
+                throw;
+            }
         }
 
         _logger.LogInformation(
-            "[CorrelationId: {CorrelationId}] Published message to {Exchange}/{RoutingKey} (Retry: {RetryCount})",
-            resolvedCorrelationId, exchange, routingKey, retryCount);
+            "[RabbitMQ] Published & confirmed Exchange={Exchange} RoutingKey={RoutingKey} CorrelationId={CorrelationId} Retry={RetryCount}",
+            exchange, routingKey, resolvedCorrelationId, retryCount);
 
         return Task.CompletedTask;
     }
 
-    public Task PublishRawAsync(string exchange, string routingKey, string rawPayload, string? correlationId = null)
+    public Task PublishRawAsync(
+        string exchange,
+        string routingKey,
+        string rawPayload,
+        string? correlationId = null,
+        CancellationToken ct = default)
     {
-        var resolvedCorrelationId = string.IsNullOrWhiteSpace(correlationId)
-            ? Guid.NewGuid().ToString()
-            : correlationId;
+        ct.ThrowIfCancellationRequested();
+
+        var resolvedCorrelationId = AuditMessageHelper.SanitizeCorrelationId(correlationId);
         var body = Encoding.UTF8.GetBytes(rawPayload);
+        var confirmTimeout = TimeSpan.FromSeconds(_options.PublishConfirmTimeoutSeconds);
 
         lock (_lock)
         {
-            EnsureConnectedLocked();
+            try
+            {
+                EnsureConnectedLocked();
 
-            var props = _channel!.CreateBasicProperties();
-            props.Persistent = true;
-            props.ContentType = "application/json";
-            props.CorrelationId = resolvedCorrelationId;
-            props.Timestamp = new AmqpTimestamp(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                var props = _channel!.CreateBasicProperties();
+                props.Persistent = true;
+                props.ContentType = "application/json";
+                props.CorrelationId = resolvedCorrelationId;
+                props.Timestamp = new AmqpTimestamp(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
-            _channel.BasicPublish(
-                exchange: exchange,
-                routingKey: routingKey,
-                basicProperties: props,
-                body: body);
+                _channel.BasicPublish(
+                    exchange: exchange,
+                    routingKey: routingKey,
+                    mandatory: false,
+                    basicProperties: props,
+                    body: body);
+
+                _channel.WaitForConfirmsOrDie(confirmTimeout);
+            }
+            catch
+            {
+                ResetConnectionLocked();
+                throw;
+            }
         }
 
         _logger.LogInformation(
-            "[CorrelationId: {CorrelationId}] Published raw diagnostic payload to {Exchange}/{RoutingKey}",
-            resolvedCorrelationId, exchange, routingKey);
+            "[RabbitMQ] Published & confirmed raw payload Exchange={Exchange} RoutingKey={RoutingKey} CorrelationId={CorrelationId}",
+            exchange, routingKey, resolvedCorrelationId);
 
         return Task.CompletedTask;
+    }
+
+    public Task<DeadLetterReplayResult> ReplayDeadLetterQueueAsync(
+        int maxCount,
+        string correlationId,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var limit = Math.Clamp(maxCount, 1, 100);
+        var fallbackCorrelationId = AuditMessageHelper.SanitizeCorrelationId(correlationId);
+        var confirmTimeout = TimeSpan.FromSeconds(_options.PublishConfirmTimeoutSeconds);
+        var replayed = 0;
+        uint remaining = 0;
+
+        lock (_lock)
+        {
+            try
+            {
+                EnsureConnectedLocked();
+
+                for (var i = 0; i < limit; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    var delivery = _channel!.BasicGet(RabbitMqConstants.DeadLetterQueueName, autoAck: false);
+                    if (delivery is null)
+                    {
+                        break;
+                    }
+
+                    var messageCorrelationId = AuditMessageHelper.SanitizeCorrelationId(
+                        string.IsNullOrWhiteSpace(delivery.BasicProperties?.CorrelationId)
+                            ? fallbackCorrelationId
+                            : delivery.BasicProperties.CorrelationId);
+
+                    var props = _channel.CreateBasicProperties();
+                    props.Persistent = true;
+                    props.ContentType = delivery.BasicProperties?.ContentType ?? "application/json";
+                    props.CorrelationId = messageCorrelationId;
+                    props.Timestamp = new AmqpTimestamp(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                    props.Headers = new Dictionary<string, object>
+                    {
+                        [RabbitMqConstants.RetryHeaderName] = 0,
+                        [RabbitMqConstants.ReplayedFromDlqHeaderName] = true
+                    };
+
+                    try
+                    {
+                        _channel.BasicPublish(
+                            exchange: RabbitMqConstants.ExchangeName,
+                            routingKey: RabbitMqConstants.ReservationRoutingKey,
+                            mandatory: false,
+                            basicProperties: props,
+                            body: delivery.Body);
+
+                        _channel.WaitForConfirmsOrDie(confirmTimeout);
+                        _channel.BasicAck(delivery.DeliveryTag, multiple: false);
+                        replayed++;
+                    }
+                    catch
+                    {
+                        try
+                        {
+                            if (_channel.IsOpen)
+                            {
+                                _channel.BasicNack(delivery.DeliveryTag, multiple: false, requeue: true);
+                            }
+                        }
+                        catch
+                        {
+                            // Connection already dropped; broker will requeue unacked delivery.
+                        }
+
+                        throw;
+                    }
+                }
+
+                var dlqOk = _channel!.QueueDeclarePassive(RabbitMqConstants.DeadLetterQueueName);
+                remaining = dlqOk.MessageCount;
+            }
+            catch
+            {
+                ResetConnectionLocked();
+                throw;
+            }
+        }
+
+        _logger.LogInformation(
+            "[CorrelationId: {CorrelationId}] Replayed {Replayed} message(s) from '{Dlq}' to '{Exchange}/{RoutingKey}'. Remaining in DLQ: {Remaining}.",
+            fallbackCorrelationId, replayed, RabbitMqConstants.DeadLetterQueueName,
+            RabbitMqConstants.ExchangeName, RabbitMqConstants.ReservationRoutingKey, remaining);
+
+        return Task.FromResult(new DeadLetterReplayResult(replayed, remaining));
     }
 
     public RabbitMqQueueMetrics GetQueueMetrics()
@@ -165,6 +304,11 @@ public class RabbitMqPublisher : IMessagePublisher, IDisposable
         }
         catch (Exception ex)
         {
+            lock (_lock)
+            {
+                ResetConnectionLocked();
+            }
+
             _logger.LogWarning("Unable to inspect RabbitMQ queue metrics: {Message}", ex.Message);
             return new RabbitMqQueueMetrics(
                 false,
@@ -188,6 +332,11 @@ public class RabbitMqPublisher : IMessagePublisher, IDisposable
         }
         catch (Exception ex)
         {
+            lock (_lock)
+            {
+                ResetConnectionLocked();
+            }
+
             _logger.LogWarning("RabbitMQ health check failed: {Message}", ex.Message);
             return false;
         }
@@ -197,8 +346,13 @@ public class RabbitMqPublisher : IMessagePublisher, IDisposable
     {
         lock (_lock)
         {
-            _channel?.Dispose();
-            _connection?.Dispose();
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            ResetConnectionLocked();
         }
     }
 }
