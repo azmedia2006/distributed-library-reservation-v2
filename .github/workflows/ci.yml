@@ -1,4 +1,4 @@
-name: Enterprise CI (.NET 10 & Docker Compose)
+name: CI (.NET 10 & Docker Compose)
 
 on:
   push:

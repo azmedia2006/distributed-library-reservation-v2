@@ -18,6 +18,7 @@
   <a href="#dap-ung-de-tai">Đáp ứng đề tài</a> ·
   <a href="#kien-truc">Kiến trúc</a> ·
   <a href="#chay-nhanh-windows">Chạy nhanh trên Windows</a> ·
+  <a href="#truy-cap-tai-khoan">Link &amp; Tài khoản</a> ·
   <a href="#danh-sach-api">Danh sách API</a> ·
   <a href="#kiem-thu">Kiểm thử</a> ·
   <a href="#tai-lieu">Tài liệu</a>
@@ -147,18 +148,46 @@ Schema định nghĩa trong [`src/Library.Infrastructure/LibraryDbContext.cs`](.
 | [`run-console-windows.bat`](./run-console-windows.bat) | `.NET 10 SDK` hoặc Docker | Mở Console Client 13 chức năng (ưu tiên .NET 10 cài sẵn; tự chuyển sang Docker `--no-deps` nếu chưa có SDK) |
 | [`stop-windows.bat`](./stop-windows.bat) | Docker Desktop | Dừng gọn toàn bộ hệ thống Docker (giữ volume dữ liệu; dùng `docker compose down -v` để xóa sạch và nạp lại dữ liệu mẫu) |
 
-### Địa chỉ truy cập mặc định
+<a id="truy-cap-tai-khoan"></a>
 
-Có thể tùy chỉnh cổng host và cấu hình qua tệp `.env` (tham khảo mẫu [`.env.example`](./.env.example)):
-- **Giao diện Web:** `http://localhost:8088`
-- **Swagger UI (API):** `http://localhost:5005/swagger`
-- **Health Check:** `http://localhost:5005/health`
-- **RabbitMQ Management:** `http://localhost:15672` *(hoặc cổng đã đổi tự động như `15673`, tài khoản `guest` / `guest`)*
+### Địa chỉ truy cập, tài khoản & dữ liệu mẫu mặc định
+
+| Thành phần | Địa chỉ truy cập (Localhost) | Tài khoản | Mật khẩu | Ghi chú |
+| :--- | :--- | :---: | :---: | :--- |
+| **Web Client** | [http://localhost:8088](http://localhost:8088) | `thuthu` | `123456` | Bạn đọc thao tác trực tiếp; đăng nhập Thủ thư cho thao tác quản trị, giao/trả sách, CSV & DLQ |
+| **Swagger UI (API Docs)** | [http://localhost:5005/swagger](http://localhost:5005/swagger) | `thuthu` | `123456` | Gọi `POST /auth/login` lấy Bearer Token rồi dán vào nút **Authorize** |
+| **Library API (Base URL)** | [http://localhost:5005](http://localhost:5005) | — | — | REST API (26 endpoints, hỗ trợ `X-Correlation-ID` & `Idempotency-Key`) |
+| **Health Check** | [http://localhost:5005/health](http://localhost:5005/health) | Công khai | — | Trả `200` (Healthy) hoặc `503` (Degraded/Unhealthy) kèm chi tiết CSDL & RabbitMQ |
+| **Metrics (Prometheus)** | [http://localhost:5005/metrics](http://localhost:5005/metrics) | Công khai | — | Bộ đếm định dạng `text/plain; version=0.0.4` (JSON tại `/metrics/summary`) |
+| **RabbitMQ Management UI** | [http://localhost:15672](http://localhost:15672) | `guest` | `guest` | Tự chuyển sang `15673` nếu cổng `15672` trên Windows đang bận |
+| **RabbitMQ AMQP** | `localhost:5672` | `guest` | `guest` | Tự chuyển sang `5673` nếu cổng `5672` trên Windows đang bận |
+| **PostgreSQL 16** | `localhost:5432` · DB `library_db` | `postgres` | `postgrespassword` | Kết nối trực tiếp qua DBeaver / pgAdmin / `psql` |
 
 > [!NOTE]
-> **Tài khoản & dữ liệu mẫu khởi tạo sẵn:**
-> - Tài khoản Thủ thư mặc định (`StaffAuth`): `thuthu` / `123456` (dùng cho thao tác thêm/sửa kho sách, giao/nhận trả sách, xuất Excel CSV và công cụ kiểm thử DLQ).
-> - Dữ liệu mẫu nạp tự động gồm **3 bạn đọc** và **5 đầu sách** (12 bản), trong đó cuốn *Building Microservices: Designing Fine-Grained Systems* có đúng **1 bản khả dụng** để kiểm thử tranh chấp đồng thời.
+> **Tùy chỉnh cổng & tài khoản:** Sao chép [`.env.example`](./.env.example) thành tệp `.env` (đã nằm trong `.gitignore`) để đổi các cổng host (`WEB_PORT`, `API_PORT`, `POSTGRES_PORT`, `RABBITMQ_AMQP_PORT`, `RABBITMQ_UI_PORT`) hoặc thông tin đăng nhập (`STAFF_USERNAME`, `STAFF_PASSWORD`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`).
+
+<details>
+<summary><strong>Xem dữ liệu mẫu khởi tạo sẵn (3 bạn đọc &amp; 5 đầu sách kèm GUID thật để test Swagger/Postman)</strong></summary>
+
+#### 3 Bạn đọc mẫu (`Users`)
+
+| Họ tên | Email | SĐT | User ID (GUID) |
+| :--- | :--- | :---: | :--- |
+| Nguyễn Văn An | `an.nguyen@library.edu.vn` | `0901234567` | `11111111-1111-1111-1111-111111111111` |
+| Trần Thị Bình | `binh.tran@library.edu.vn` | `0912345678` | `22222222-2222-2222-2222-222222222222` |
+| Lê Hoàng Cường | `cuong.le@library.edu.vn` | `0987654321` | `33333333-3333-3333-3333-333333333333` |
+
+#### 5 Đầu sách mẫu (`Books` — tổng 12 bản)
+
+| Nhan đề sách | Tác giả | ISBN | Số bản | Book ID (GUID) |
+| :--- | :--- | :---: | :---: | :--- |
+| Designing Data-Intensive Applications | Martin Kleppmann | `978-1449373320` | 3 | `aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa` |
+| Distributed Systems: Principles and Paradigms | Andrew S. Tanenbaum, Maarten van Steen | `978-1543057386` | 2 | `bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb` |
+| Building Microservices: Designing Fine-Grained Systems *(test tranh chấp 1 bản)* | Sam Newman | `978-1492034025` | **1** | `cccccccc-cccc-cccc-cccc-cccccccccccc` |
+| Clean Architecture: A Craftsman's Guide | Robert C. Martin | `978-0134494166` | 4 | `dddddddd-dddd-dddd-dddd-dddddddddddd` |
+| Enterprise Integration Patterns | Gregor Hohpe, Bobby Woolf | `978-0321200686` | 2 | `eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee` |
+
+</details>
 
 ### Chạy thủ công bằng dòng lệnh Docker
 
