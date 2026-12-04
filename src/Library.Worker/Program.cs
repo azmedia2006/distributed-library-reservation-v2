@@ -1,39 +1,58 @@
 using Library.Infrastructure;
+using Library.Infrastructure.Options;
 using Library.Worker;
-using Microsoft.EntityFrameworkCore;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("LibraryDb")
-    ?? "Host=localhost;Port=5432;Database=library_db;Username=postgres;Password=postgrespassword";
+builder.Services.AddOptions<WorkerOptions>()
+    .Bind(builder.Configuration.GetSection(WorkerOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
-builder.Services.AddDbContext<LibraryDbContext>(options =>
-    options.UseNpgsql(connectionString));
-
-builder.Services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
-builder.Services.AddScoped<IReservationService, ReservationService>();
+builder.Services.AddLibraryDatabase(builder.Configuration);
+builder.Services.AddLibraryMessaging(builder.Configuration);
+builder.Services.AddLibraryCoreServices();
 builder.Services.AddHostedService<Worker>();
 
 var host = builder.Build();
 
-using (var scope = host.Services.CreateScope())
+await InitializeWorkerDatabaseAsync(host);
+
+host.Run();
+
+static async Task InitializeWorkerDatabaseAsync(IHost host)
 {
+    const int maxAttempts = 10;
+    using var scope = host.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    for (int retry = 0; retry < 10; retry++)
+
+    Exception? lastException = null;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++)
     {
         try
         {
-            await LibraryDbContext.SeedDataAsync(db);
-            logger.LogInformation("Worker verified PostgreSQL connection and database schema.");
-            break;
+            await LibraryDbContext.SeedDataAsync(db, logger);
+            logger.LogInformation("Library.Worker verified database connection and schema.");
+            return;
         }
         catch (Exception ex)
         {
-            logger.LogWarning("Worker waiting for PostgreSQL (Attempt {Attempt}/10): {Message}", retry + 1, ex.Message);
-            await Task.Delay(2000);
+            lastException = ex;
+            logger.LogWarning(
+                ex,
+                "Worker waiting for database (Attempt {Attempt}/{MaxAttempts}): {Message}",
+                attempt, maxAttempts, ex.Message);
+
+            if (attempt < maxAttempts)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
         }
     }
-}
 
-host.Run();
+    logger.LogCritical(
+        lastException,
+        "Worker could not initialize database after {MaxAttempts} attempts; continuing so background recovery can retry when database recovers.",
+        maxAttempts);
+}
