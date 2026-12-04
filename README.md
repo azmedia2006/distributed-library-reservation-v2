@@ -119,7 +119,7 @@ sequenceDiagram
 | :--- | :---: | :---: | :--- |
 | `web-client` | `${WEB_PORT:-8088}` | `8080` | Giao diện Web (8 màn hình) và reverse proxy `/api/*` (REST, CSV, SSE) |
 | `console-client` *(profile `cli`)* | Interactive | — | Ứng dụng dòng lệnh 13 chức năng (`--no-deps`) |
-| `library-api` | `${API_PORT:-5005}` | `5000` | ASP.NET Core Minimal API (26 endpoints), Swagger UI, SSE, Metrics |
+| `library-api` | `${API_PORT:-5005}` | `5000` | ASP.NET Core Minimal API (27 endpoints), Swagger UI, SSE, Metrics |
 | `reservation-worker` | Nền | — | Consumer RabbitMQ (`prefetch = 1`), Atomic SQL, Outbox Relay, quét hết hạn giữ |
 | `rabbitmq` | `${RABBITMQ_AMQP_PORT:-5672}` / `${RABBITMQ_UI_PORT:-15672}` | `5672` / `15672` | Message Broker (`library.exchange`, `library.reservations.queue`, `library.reservations.dlq`) |
 | `postgres-db` | `${POSTGRES_PORT:-5432}` | `5432` | Cơ sở dữ liệu PostgreSQL 16 (`library_db`) |
@@ -156,11 +156,11 @@ Schema định nghĩa trong [`src/Library.Infrastructure/LibraryDbContext.cs`](.
 | :--- | :--- | :---: | :---: | :--- |
 | **Web Client** | [http://localhost:8088](http://localhost:8088) | `thuthu` | `123456` | Bạn đọc thao tác trực tiếp; đăng nhập Thủ thư cho thao tác quản trị, giao/trả sách, CSV & DLQ |
 | **Swagger UI (API Docs)** | [http://localhost:5005/swagger](http://localhost:5005/swagger) | `thuthu` | `123456` | Gọi `POST /auth/login` lấy Bearer Token rồi dán vào nút **Authorize** |
-| **Library API (Base URL)** | [http://localhost:5005](http://localhost:5005) | — | — | REST API (26 endpoints, hỗ trợ `X-Correlation-ID` & `Idempotency-Key`) |
+| **Library API (Base URL)** | [http://localhost:5005](http://localhost:5005) | — | — | REST API (27 endpoints, hỗ trợ `X-Correlation-ID` & `Idempotency-Key`) |
 | **Health Check** | [http://localhost:5005/health](http://localhost:5005/health) | Công khai | — | Trả `200` (Healthy) hoặc `503` (Degraded/Unhealthy) kèm chi tiết CSDL & RabbitMQ |
 | **Metrics (Prometheus)** | [http://localhost:5005/metrics](http://localhost:5005/metrics) | Công khai | — | Bộ đếm định dạng `text/plain; version=0.0.4` (JSON tại `/metrics/summary`) |
-| **RabbitMQ Management UI** | [http://localhost:15672](http://localhost:15672) | `guest` | `guest` | Tự chuyển sang `15673` nếu cổng `15672` trên Windows đang bận |
-| **RabbitMQ AMQP** | `localhost:5672` | `guest` | `guest` | Tự chuyển sang `5673` nếu cổng `5672` trên Windows đang bận |
+| **RabbitMQ Management UI** | [http://localhost:15672](http://localhost:15672) | `guest` | `guest` | Giao diện Web quản trị RabbitMQ (tự đổi sang `http://localhost:15673` nếu cổng `15672` đang bận) |
+| **RabbitMQ AMQP** *(nội bộ)* | `localhost:5672` *(không mở trình duyệt)* | `guest` | `guest` | Giao thức AMQP nhị phân chỉ dùng cho code `API`/`Worker` (tự đổi sang `5673` nếu bận) — **KHÔNG mở bằng trình duyệt** (sẽ báo `ERR_INVALID_HTTP_RESPONSE`), hãy dùng cổng Web UI `15672`/`15673` ở trên |
 | **PostgreSQL 16** | `localhost:5432` · DB `library_db` | `postgres` | `postgrespassword` | Kết nối trực tiếp qua DBeaver / pgAdmin / `psql` |
 
 > [!NOTE]
@@ -204,7 +204,7 @@ docker compose up -d
 
 <a id="danh-sach-api"></a>
 
-## 5. Danh sách API (26 endpoints)
+## 5. Danh sách API (27 endpoints)
 
 ### 5 API tối thiểu theo Đề tài 20
 
@@ -217,7 +217,7 @@ docker compose up -d
 | `GET` | `/users/{userId}/reservations` | Danh sách sách đang đặt/mượn (`?activeOnly=true`) hoặc lọc theo `status` | `200`, `400`, `404` |
 
 <details>
-<summary><strong>Xem đầy đủ 21 API vận hành, giám sát, xác thực &amp; báo cáo</strong></summary>
+<summary><strong>Xem đầy đủ 22 API vận hành, giám sát, xác thực &amp; báo cáo</strong></summary>
 
 | Nhóm | Phương thức | Endpoint | Quyền | Mô tả | Mã HTTP |
 | :--- | :---: | :--- | :---: | :--- | :---: |
@@ -232,6 +232,7 @@ docker compose up -d
 | Xác thực | `POST` | `/auth/login` | Công khai | Đăng nhập thủ thư, trả Bearer Token HMAC-SHA256 (Rate Limit 15/phút) | `200`, `401`, `429` |
 | Xác thực | `GET` | `/auth/me` | Thủ thư | Kiểm tra tính hợp lệ của Bearer Token hiện tại | `200`, `401` |
 | Trực tiếp | `GET` | `/events/stream` | Công khai | Kênh Server-Sent Events (`text/event-stream`, heartbeat 15s) | `200` |
+| Giám sát | `GET` | `/dashboard/snapshot` | Công khai | Ảnh chụp gộp (`health`, `stats`, `queues`, `metrics`) có micro-cache 1 giây giúp tải Dashboard chỉ trong 1 roundtrip | `200` |
 | Giám sát | `GET` | `/health` | Công khai | Health Check CSDL và RabbitMQ (`200` Healthy / `503` Degraded-Unhealthy) | `200`, `503` |
 | Giám sát | `GET` | `/queues` | Công khai | Số bản tin Main Queue, DLQ, số Worker consumer và trạng thái `outbox` | `200` |
 | Giám sát | `GET` | `/stats` | Công khai | Thống kê kho, tỷ lệ sử dụng, tỷ lệ duyệt, số phiếu quá hạn và Outbox | `200` |
@@ -249,7 +250,7 @@ docker compose up -d
 
 <a id="kiem-thu"></a>
 
-## 6. Kiểm thử tự động (38 xUnit Tests)
+## 6. Kiểm thử tự động (40 xUnit Tests)
 
 Toàn bộ solution biên dịch sạch **0 Warnings / 0 Errors** với cờ `/warnaserror` (tự động kiểm tra trên GitHub Actions tại [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)):
 
@@ -259,14 +260,14 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 ```
 
 <details>
-<summary><strong>Chi tiết 38 kịch bản kiểm thử trong <code>tests/Library.Tests/</code></strong></summary>
+<summary><strong>Chi tiết 40 kịch bản kiểm thử trong <code>tests/Library.Tests/</code></strong></summary>
 
 | Tệp kiểm thử | Số test | Phạm vi kiểm chứng |
 | :--- | :---: | :--- |
 | `ReservationProcessingTests.cs` | 11 | Nghiệp vụ lõi `ReservationService`: duyệt, từ chối, Idempotent Consumer, chuyển trạng thái `Borrowed`/`Returned`, hủy hoàn kho, ghi `AuditLog` |
 | `SqliteConcurrencyTests.cs` | 7 | Tranh chấp song song thực tế bằng `Task.WhenAll` trên SQLite WAL: 10 luồng đặt 1 bản sách, hủy song song Worker duyệt, trả/hủy đúp đồng thời, thu hồi quá hạn giữ `ExpireStaleHoldsAsync`, seed đồng thời |
 | `LibraryApiIntegrationTests.cs` | 6 | Kiểm thử tích hợp qua `WebApplicationFactory<Program>`: 5 API bắt buộc, phân quyền `401`/Bearer Token, Health Check `200`/`503`, chuẩn hóa `X-Correlation-ID` |
-| `DistributedFeaturesTests.cs` | 11 | `Idempotency-Key` replay (`202` → `200`), lưu & dọn `OutboxMessage` khi RabbitMQ tắt, `/metrics` loại trừ infra/health `503`, xuất CSV UTF-8 BOM chống formula injection, Rate Limiting phân vùng theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON hỏng trả `400` ProblemDetails |
+| `DistributedFeaturesTests.cs` | 13 | `Idempotency-Key` replay (`202` → `200`), lưu & dọn `OutboxMessage`, `/dashboard/snapshot` & nén Gzip (loại trừ SSE), RabbitMQ negative cooldown fast-fail, `/metrics` loại trừ infra/health `503`, CSV UTF-8 BOM chống formula injection, Rate Limiting theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON hỏng trả `400` ProblemDetails |
 | `WorkerHelpersTests.cs` | 3 | Đọc header `x-retry-count`, cắt giới hạn độ dài thông điệp audit và chuẩn hóa `CorrelationId` |
 
 </details>
@@ -277,7 +278,7 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 
 ```text
 .
-├── .github/workflows/ci.yml              # CI build /warnaserror, chạy 38 xUnit tests và kiểm tra Compose
+├── .github/workflows/ci.yml              # CI build /warnaserror, chạy 40 xUnit tests và kiểm tra Compose
 ├── .editorconfig                         # Quy ước định dạng mã nguồn C# / .NET 10
 ├── .dockerignore                         # Loại trừ bin/, obj/, .git/, .localdata/ khi build image
 ├── .env.example                          # Mẫu biến môi trường cổng host và tài khoản thủ thư
@@ -286,11 +287,11 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 ├── src/
 │   ├── Library.Domain/                   # Thực thể nghiệp vụ: Book, User, Reservation, OutboxMessage, AuditLog
 │   ├── Library.Infrastructure/           # EF Core (PostgreSQL & SQLite WAL), Atomic SQL, RabbitMQ Confirms
-│   ├── Library.API/                      # Minimal API (26 endpoints), SSE, Metrics, Rate Limiter, Bearer Auth
+│   ├── Library.API/                      # Minimal API (27 endpoints), SSE, Metrics, Rate Limiter, Bearer Auth
 │   ├── Library.Worker/                   # Consumer RabbitMQ, Outbox Relay, Hold Expiry Sweeper, Retry & DLQ
 │   ├── Library.WebClient/                # Reverse Proxy (REST/CSV/SSE) và giao diện Web (8 màn hình)
 │   └── Library.ConsoleClient/            # Ứng dụng dòng lệnh CLI (13 chức năng)
-├── tests/Library.Tests/                  # 38 kiểm thử tự động (xUnit)
+├── tests/Library.Tests/                  # 40 kiểm thử tự động (xUnit)
 ├── docs/
 │   ├── KICH-BAN-DEMO-BAO-VE.md           # Kịch bản trình bày 5–7 phút và 12 câu hỏi vấn đáp
 │   └── assets/                           # Banner, sơ đồ kiến trúc SVG và ảnh chụp giao diện thực tế

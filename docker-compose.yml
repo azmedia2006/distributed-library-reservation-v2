@@ -58,6 +58,8 @@ services:
     mem_limit: 256m
     logging: *default-logging
     environment:
+      DOTNET_gcServer: "0"
+      DOTNET_GCConserveMemory: "5"
       Database__Provider: "Postgres"
       ConnectionStrings__LibraryDb: "Host=postgres-db;Port=5432;Database=${POSTGRES_DB:-library_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgrespassword}"
       RabbitMQ__Host: "rabbitmq"
@@ -86,6 +88,8 @@ services:
     mem_limit: 192m
     logging: *default-logging
     environment:
+      DOTNET_gcServer: "0"
+      DOTNET_GCConserveMemory: "5"
       Database__Provider: "Postgres"
       ConnectionStrings__LibraryDb: "Host=postgres-db;Port=5432;Database=${POSTGRES_DB:-library_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgrespassword}"
       RabbitMQ__Host: "rabbitmq"
@@ -108,6 +112,8 @@ services:
     mem_limit: 192m
     logging: *default-logging
     environment:
+      DOTNET_gcServer: "0"
+      DOTNET_GCConserveMemory: "5"
       ApiUrl: "http://library-api:5000"
     ports:
       - "127.0.0.1:${WEB_PORT:-8088}:8080"
@@ -128,6 +134,8 @@ services:
     stdin_open: true
     tty: true
     environment:
+      DOTNET_gcServer: "0"
+      DOTNET_GCConserveMemory: "5"
       API_BASE_URL: "http://library-api:5000"
     depends_on:
       library-api:

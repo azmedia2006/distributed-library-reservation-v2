@@ -40,9 +40,14 @@ const state = {
   manageTimer: null,
   auditTimer: null,
   pollTimer: null,
+  bgPollTimer: null,
   sseRefreshTimer: null,
   highlightTimer: null,
   eventSource: null,
+  sseConnected: false,
+  refreshPromise: null,
+  refreshPending: false,
+  telemetryPromise: null,
   cmdOpen: false,
   cmdItems: [],
   cmdIndex: 0,
@@ -308,42 +313,74 @@ const app = {
     this.closeCommandPalette();
   },
 
-  connectSse() {
-    if (typeof EventSource === 'undefined') return;
-    if (state.eventSource) {
-      state.eventSource.close();
-      state.eventSource = null;
-    }
-
+  setSseBadge(cls, label) {
     const badge = document.getElementById('sseBadge');
     const text = document.getElementById('sseBadgeText');
+    if (!badge || !text) return;
+    badge.className = `status-pill ${cls}`;
+    text.textContent = label;
+  },
 
-    const setSseState = (cls, label) => {
-      if (!badge || !text) return;
-      badge.className = `status-pill ${cls}`;
-      text.textContent = label;
-    };
+  disconnectSse(paused = false) {
+    clearTimeout(state.sseRefreshTimer);
+    clearTimeout(state.bgPollTimer);
+    if (state.eventSource) {
+      try { state.eventSource.close(); } catch { /* ignore */ }
+      state.eventSource = null;
+    }
+    state.sseConnected = false;
+    if (paused) {
+      this.setSseBadge('warn', 'Tạm dừng SSE');
+    }
+  },
 
-    setSseState('warn', 'Nối SSE...');
+  scheduleBackgroundRefresh() {
+    clearTimeout(state.bgPollTimer);
+    if (document.hidden) return;
+    const intervalMs = state.sseConnected ? 15000 : 6000;
+    state.bgPollTimer = setTimeout(async () => {
+      if (document.hidden) return;
+      await this.refreshActiveViews();
+      this.scheduleBackgroundRefresh();
+    }, intervalMs);
+  },
+
+  connectSse() {
+    if (typeof EventSource === 'undefined' || document.hidden) return;
+    this.disconnectSse(false);
+
+    this.setSseBadge('warn', 'Nối SSE...');
     const es = new EventSource(`${API_BASE}/events/stream`);
     state.eventSource = es;
 
-    const markLive = () => setSseState('live', 'SSE trực tiếp');
+    const markLive = () => {
+      const changed = !state.sseConnected;
+      state.sseConnected = true;
+      this.setSseBadge('live', 'SSE trực tiếp');
+      if (changed) this.scheduleBackgroundRefresh();
+    };
     es.onopen = markLive;
     es.addEventListener('connected', markLive);
 
     const onEvent = () => {
       markLive();
       clearTimeout(state.sseRefreshTimer);
-      state.sseRefreshTimer = setTimeout(() => this.refreshActiveViews(), 260);
+      state.sseRefreshTimer = setTimeout(() => {
+        if (!document.hidden) this.refreshActiveViews();
+      }, 400);
     };
 
     es.addEventListener('library-update', onEvent);
     es.onmessage = onEvent;
 
     es.onerror = () => {
-      setSseState('warn', 'Nối lại SSE...');
+      if (document.hidden) return;
+      state.sseConnected = false;
+      this.setSseBadge('warn', 'Nối lại SSE...');
+      this.scheduleBackgroundRefresh();
     };
+
+    this.scheduleBackgroundRefresh();
   },
 
   clearStaffSession() {
@@ -455,176 +492,201 @@ const app = {
     }
   },
 
-  async loadTelemetry() {
-    try {
-      const [healthRes, statsRes, qRes, metricsRes] = await Promise.all([
-        fetch(`${API_BASE}/health`, { headers: requestHeaders() }),
-        fetch(`${API_BASE}/stats`, { headers: requestHeaders() }),
-        fetch(`${API_BASE}/queues`, { headers: requestHeaders() }),
-        fetch(`${API_BASE}/metrics/summary`, { headers: requestHeaders() })
-      ]);
+  applyTelemetryData(h, stats, q, m, respMs) {
+    const pillDb = document.getElementById('pillDb');
+    const pillMq = document.getElementById('pillMq');
+    const pillLat = document.getElementById('pillLatency');
 
-      const pillDb = document.getElementById('pillDb');
-      const pillMq = document.getElementById('pillMq');
-      const pillLat = document.getElementById('pillLatency');
+    if (respMs && pillLat) {
+      pillLat.textContent = `API ${Number(respMs).toFixed(1)} ms`;
+    }
 
-      const respMs = healthRes.headers.get('X-Response-Time-Ms');
-      if (respMs && pillLat) {
-        pillLat.textContent = `API ${Number(respMs).toFixed(1)} ms`;
+    if (h) {
+      const dbUp = isStatusUp(h.database);
+      const mqUp = isStatusUp(h.rabbitmq ?? h.rabbitMq);
+      const dbProvider = h.databaseProvider ? `${h.databaseProvider}` : 'PostgreSQL 16';
+
+      if (pillDb) {
+        pillDb.className = `status-pill health-hide-sm ${dbUp ? 'live' : 'err'}`;
+        pillDb.innerHTML = `<span class="pulse-dot"></span>${esc(dbProvider)}`;
+      }
+      if (pillMq) {
+        pillMq.className = `status-pill health-hide-sm ${mqUp ? 'live' : 'warn'}`;
+        pillMq.innerHTML = `<span class="pulse-dot"></span>${mqUp ? 'RabbitMQ' : 'RabbitMQ: Dự phòng'}`;
       }
 
-      if (healthRes.status === 200 || healthRes.status === 503) {
-        const h = await healthRes.json().catch(() => null);
-        if (h) {
-          const dbUp = isStatusUp(h.database);
-          const mqUp = isStatusUp(h.rabbitmq ?? h.rabbitMq);
-          const dbProvider = h.databaseProvider ? `${h.databaseProvider}` : 'PostgreSQL 16';
-
-          if (pillDb) {
-            pillDb.className = `status-pill health-hide-sm ${dbUp ? 'live' : 'err'}`;
-            pillDb.innerHTML = `<span class="pulse-dot"></span>${esc(dbProvider)}`;
-          }
-          if (pillMq) {
-            pillMq.className = `status-pill health-hide-sm ${mqUp ? 'live' : 'warn'}`;
-            pillMq.innerHTML = `<span class="pulse-dot"></span>${mqUp ? 'RabbitMQ' : 'RabbitMQ: Dự phòng'}`;
-          }
-
-          setText('svgDbProvider', dbProvider);
-          document.getElementById('svgDbRect')?.setAttribute('stroke', dbUp ? '#059669' : '#dc2626');
-          document.getElementById('svgMqRect')?.setAttribute('stroke', mqUp ? '#059669' : '#d97706');
-          document.getElementById('svgApiRect')?.setAttribute('stroke', '#059669');
-        }
-      } else {
-        if (pillDb) {
-          pillDb.className = 'status-pill health-hide-sm err';
-          pillDb.innerHTML = '<span class="pulse-dot"></span>API: Mất kết nối';
-        }
-        if (pillMq) {
-          pillMq.className = 'status-pill health-hide-sm err';
-          pillMq.innerHTML = '<span class="pulse-dot"></span>RabbitMQ: —';
-        }
-        document.getElementById('svgApiRect')?.setAttribute('stroke', '#dc2626');
-      }
-
-      let stats = null;
-      if (statsRes.ok) {
-        stats = await statsRes.json();
-        const avail = stats.availableCopies ?? 0;
-        const total = stats.totalCopies ?? 0;
-        const utilPct = stats.inventoryUtilizationPercent !== undefined
-          ? Number(stats.inventoryUtilizationPercent)
-          : (total > 0 ? ((total - avail) * 100 / total) : 0);
-        const approvalPct = stats.approvalRatePercent !== undefined
-          ? Number(stats.approvalRatePercent)
-          : 0;
-        const overdue = stats.overdueLoans ?? 0;
-
-        setText('kpiBooks', `${avail} / ${total}`);
-        setText('kpiBooksSub', `${stats.totalBooks ?? 0} đầu sách · ${stats.totalUsers ?? 0} bạn đọc`);
-        setText('kpiUtilPct', `${utilPct.toFixed(1)}% đang mượn/giữ`);
-        const utilBar = document.getElementById('kpiUtilBar');
-        if (utilBar) utilBar.style.width = `${Math.min(100, Math.max(0, utilPct))}%`;
-
-        setText('kpiOrders', `${stats.totalReservations ?? 0}`);
-        setText('kpiApprovalPct', `Tỷ lệ duyệt: ${approvalPct.toFixed(1)}%`);
-        const appBar = document.getElementById('kpiApprovalBar');
-        if (appBar) appBar.style.width = `${Math.min(100, Math.max(0, approvalPct))}%`;
-        const overdueEl = document.getElementById('kpiOverdue');
-        if (overdueEl) {
-          overdueEl.textContent = `Quá hạn trả: ${overdue}`;
-          overdueEl.style.color = overdue > 0 ? 'var(--rose-text)' : '';
-        }
-
-        setText('badgeBooks', `${stats.totalBooks ?? 0}`);
-        setText('badgeOrders', `${stats.totalReservations ?? 0}`);
-        setText('badgeMembers', `${stats.totalUsers ?? 0}`);
-
-        this.renderStatusDistribution(stats);
-      }
-
-      if (qRes.ok) {
-        const q = await qRes.json();
-        const mainName = q.mainQueueName || 'library.reservations.queue';
-        const dlqName = q.deadLetterQueueName || 'library.reservations.dlq';
-        const maxRetry = q.maxRetryCount ?? 3;
-        const outbox = q.outbox || {
-          pending: stats?.outboxPending ?? 0,
-          failed: stats?.outboxFailed ?? 0,
-          processedLast24h: 0
-        };
-
-        setText('qMainQueueName', mainName);
-        setText('qDlqQueueName', dlqName);
-        setText('labDlqName', dlqName);
-        setText('qDlqSub', `Cô lập gói tin lỗi / vượt ${maxRetry} lần retry`);
-
-        setText('qOutboxPending', `${outbox.pending ?? 0} chờ`);
-        setText('qOutboxSub', `Đã gửi 24h: ${outbox.processedLast24h ?? 0} · Lỗi: ${outbox.failed ?? 0}`);
-        setText('svgOutboxText', `Outbox: ${outbox.pending ?? 0} chờ · ${outbox.failed ?? 0} lỗi`);
-
-        const dlqCount = q.deadLetterMessages ?? 0;
-        const badgeDlq = document.getElementById('badgeDlq');
-        const dlqCountEl = document.getElementById('qDlqCount');
-        if (q.connected === false) {
-          if (badgeDlq) {
-            badgeDlq.textContent = '!';
-            badgeDlq.classList.add('alert');
-          }
-          setText('qMainCount', 'Ngắt kết nối');
-          setText('qConsumerCount', 'Worker đang quét bù trực tiếp qua CSDL');
-          setText('qDlqCount', '—');
-          if (dlqCountEl) dlqCountEl.style.color = '';
-          setText('svgMqMain', 'Broker: Tạm ngắt');
-          setText('svgMqDlq', 'Chế độ quét bù CSDL');
-          setText('svgWorkerConsumers', 'Quét trực tiếp CSDL');
-        } else {
-          if (badgeDlq) {
-            badgeDlq.textContent = `${dlqCount}`;
-            badgeDlq.classList.toggle('alert', dlqCount > 0);
-          }
-          setText('qMainCount', `${q.mainQueueMessages ?? 0}`);
-          setText('qConsumerCount', `Worker consumers: ${q.mainQueueConsumers ?? 0}`);
-          setText('qDlqCount', `${dlqCount}`);
-          if (dlqCountEl) dlqCountEl.style.color = dlqCount > 0 ? 'var(--rose-text)' : '';
-          setText('svgMqMain', `Hàng đợi: ${q.mainQueueMessages ?? 0} chờ`);
-          setText('svgMqDlq', `DLQ: ${dlqCount} · Confirms`);
-          setText('svgDlqCount', `DLQ: ${dlqCount} gói tin`);
-          setText('svgWorkerConsumers', `Consumers: ${q.mainQueueConsumers ?? 0}`);
-        }
-
-        const totalBacklog = (outbox.pending ?? 0) + (q.mainQueueMessages ?? 0);
-        setText('kpiBacklog', `${totalBacklog}`);
-        const backlogBar = document.getElementById('kpiBacklogBar');
-        if (backlogBar) backlogBar.style.width = `${Math.min(100, totalBacklog * 10)}%`;
-        setText('kpiOutboxMeta', `Outbox: ${outbox.pending ?? 0} chờ · ${outbox.failed ?? 0} lỗi`);
-        setText('kpiDlqMeta', `DLQ: ${q.connected === false ? '—' : dlqCount}`);
-      }
-
-      if (metricsRes.ok) {
-        const m = await metricsRes.json();
-        const avg = Number(m.averageLatencyMs ?? 0);
-        const p95 = Number(m.p95LatencyMs ?? 0);
-
-        setText('kpiLatency', `${avg.toFixed(1)} ms`);
-        setText('kpiP95', `Độ trễ P95: ${p95.toFixed(1)} ms`);
-        setText('kpiReqs', `${m.totalRequests ?? 0} req · ${m.idempotencyReplays ?? 0} chặn trùng`);
-
-        if (pillLat) pillLat.textContent = `API ${avg.toFixed(1)} ms`;
-        setText('archUptime', `Thời gian chạy: ${formatUptime(m.uptimeSeconds)}`);
-        setText('svgApiLatency', `TB: ${avg.toFixed(1)}ms · P95: ${p95.toFixed(1)}ms`);
-        setText('svgApiReqs', `${m.totalRequests ?? 0} req · ${m.errorRequests ?? 0} lỗi`);
-        setText('svgSseText', `SSE: ${m.activeSseConnections ?? 0} kết nối`);
-
-        setText('qPubOk', `${m.rabbitmqPublishSucceeded ?? 0}`);
-        setText('qPubSub', `Lỗi gửi: ${m.rabbitmqPublishFailed ?? 0} · Chặn trùng: ${m.idempotencyReplays ?? 0}`);
-      }
-    } catch {
-      const pillDb = document.getElementById('pillDb');
+      setText('svgDbProvider', dbProvider);
+      document.getElementById('svgDbRect')?.setAttribute('stroke', dbUp ? '#10b981' : '#ef4444');
+      document.getElementById('svgMqRect')?.setAttribute('stroke', mqUp ? '#f59e0b' : '#dc2626');
+      document.getElementById('svgApiRect')?.setAttribute('stroke', '#10b981');
+    } else {
       if (pillDb) {
         pillDb.className = 'status-pill health-hide-sm err';
-        pillDb.innerHTML = '<span class="pulse-dot"></span>Mất kết nối';
+        pillDb.innerHTML = '<span class="pulse-dot"></span>API: Mất kết nối';
       }
+      if (pillMq) {
+        pillMq.className = 'status-pill health-hide-sm err';
+        pillMq.innerHTML = '<span class="pulse-dot"></span>RabbitMQ: —';
+      }
+      document.getElementById('svgApiRect')?.setAttribute('stroke', '#ef4444');
     }
+
+    if (stats) {
+      const avail = stats.availableCopies ?? 0;
+      const total = stats.totalCopies ?? 0;
+      const utilPct = stats.inventoryUtilizationPercent !== undefined
+        ? Number(stats.inventoryUtilizationPercent)
+        : (total > 0 ? ((total - avail) * 100 / total) : 0);
+      const approvalPct = stats.approvalRatePercent !== undefined
+        ? Number(stats.approvalRatePercent)
+        : 0;
+      const overdue = stats.overdueLoans ?? 0;
+
+      setText('kpiBooks', `${avail} / ${total}`);
+      setText('kpiBooksSub', `${stats.totalBooks ?? 0} đầu sách · ${stats.totalUsers ?? 0} bạn đọc`);
+      setText('kpiUtilPct', `${utilPct.toFixed(1)}% đang mượn/giữ`);
+      const utilBar = document.getElementById('kpiUtilBar');
+      if (utilBar) utilBar.style.width = `${Math.min(100, Math.max(0, utilPct))}%`;
+
+      setText('kpiOrders', `${stats.totalReservations ?? 0}`);
+      setText('kpiApprovalPct', `Tỷ lệ duyệt: ${approvalPct.toFixed(1)}%`);
+      const appBar = document.getElementById('kpiApprovalBar');
+      if (appBar) appBar.style.width = `${Math.min(100, Math.max(0, approvalPct))}%`;
+      const overdueEl = document.getElementById('kpiOverdue');
+      if (overdueEl) {
+        overdueEl.textContent = `Quá hạn trả: ${overdue}`;
+        overdueEl.style.color = overdue > 0 ? 'var(--rose-text)' : '';
+      }
+
+      setText('badgeBooks', `${stats.totalBooks ?? 0}`);
+      setText('badgeOrders', `${stats.totalReservations ?? 0}`);
+      setText('badgeMembers', `${stats.totalUsers ?? 0}`);
+
+      this.renderStatusDistribution(stats);
+    }
+
+    if (q) {
+      const mainName = q.mainQueueName || 'library.reservations.queue';
+      const dlqName = q.deadLetterQueueName || 'library.reservations.dlq';
+      const maxRetry = q.maxRetryCount ?? 3;
+      const outbox = q.outbox || {
+        pending: stats?.outboxPending ?? 0,
+        failed: stats?.outboxFailed ?? 0,
+        processedLast24h: 0
+      };
+
+      setText('qMainQueueName', mainName);
+      setText('qDlqQueueName', dlqName);
+      setText('labDlqName', dlqName);
+      setText('qDlqSub', `Cô lập gói tin lỗi / vượt ${maxRetry} lần retry`);
+
+      setText('qOutboxPending', `${outbox.pending ?? 0} chờ`);
+      setText('qOutboxSub', `Đã gửi 24h: ${outbox.processedLast24h ?? 0} · Lỗi: ${outbox.failed ?? 0}`);
+      setText('svgOutboxText', `Outbox: ${outbox.pending ?? 0} chờ · ${outbox.failed ?? 0} lỗi`);
+
+      const dlqCount = q.deadLetterMessages ?? 0;
+      const badgeDlq = document.getElementById('badgeDlq');
+      const dlqCountEl = document.getElementById('qDlqCount');
+      if (q.connected === false) {
+        if (badgeDlq) {
+          badgeDlq.textContent = '!';
+          badgeDlq.classList.add('alert');
+        }
+        setText('qMainCount', 'Ngắt kết nối');
+        setText('qConsumerCount', 'Worker đang quét bù trực tiếp qua CSDL');
+        setText('qDlqCount', '—');
+        if (dlqCountEl) dlqCountEl.style.color = '';
+        setText('svgMqMain', 'Broker: Tạm ngắt');
+        setText('svgMqDlq', 'Chế độ quét bù CSDL');
+        setText('svgWorkerConsumers', 'Quét trực tiếp CSDL');
+      } else {
+        if (badgeDlq) {
+          badgeDlq.textContent = `${dlqCount}`;
+          badgeDlq.classList.toggle('alert', dlqCount > 0);
+        }
+        setText('qMainCount', `${q.mainQueueMessages ?? 0}`);
+        setText('qConsumerCount', `Worker consumers: ${q.mainQueueConsumers ?? 0}`);
+        setText('qDlqCount', `${dlqCount}`);
+        if (dlqCountEl) dlqCountEl.style.color = dlqCount > 0 ? 'var(--rose-text)' : '';
+        setText('svgMqMain', `Hàng đợi: ${q.mainQueueMessages ?? 0} chờ`);
+        setText('svgMqDlq', `DLQ: ${dlqCount} · Confirms`);
+        setText('svgDlqCount', `DLQ: ${dlqCount} gói tin`);
+        setText('svgWorkerConsumers', `Consumers: ${q.mainQueueConsumers ?? 0}`);
+      }
+
+      const totalBacklog = (outbox.pending ?? 0) + (q.mainQueueMessages ?? 0);
+      setText('kpiBacklog', `${totalBacklog}`);
+      const backlogBar = document.getElementById('kpiBacklogBar');
+      if (backlogBar) backlogBar.style.width = `${Math.min(100, totalBacklog * 10)}%`;
+      setText('kpiOutboxMeta', `Outbox: ${outbox.pending ?? 0} chờ · ${outbox.failed ?? 0} lỗi`);
+      setText('kpiDlqMeta', `DLQ: ${q.connected === false ? '—' : dlqCount}`);
+    }
+
+    if (m) {
+      const avg = Number(m.averageLatencyMs ?? 0);
+      const p95 = Number(m.p95LatencyMs ?? 0);
+
+      setText('kpiLatency', `${avg.toFixed(1)} ms`);
+      setText('kpiP95', `Độ trễ P95: ${p95.toFixed(1)} ms`);
+      setText('kpiReqs', `${m.totalRequests ?? 0} req · ${m.idempotencyReplays ?? 0} chặn trùng`);
+
+      if (pillLat) pillLat.textContent = `API ${avg.toFixed(1)} ms`;
+      setText('archUptime', `Thời gian chạy: ${formatUptime(m.uptimeSeconds)}`);
+      setText('svgApiLatency', `TB: ${avg.toFixed(1)}ms · P95: ${p95.toFixed(1)}ms`);
+      setText('svgApiReqs', `${m.totalRequests ?? 0} req · ${m.errorRequests ?? 0} lỗi`);
+      setText('svgSseText', `SSE: ${m.activeSseConnections ?? 0} kết nối`);
+
+      setText('qPubOk', `${m.rabbitmqPublishSucceeded ?? 0}`);
+      setText('qPubSub', `Lỗi gửi: ${m.rabbitmqPublishFailed ?? 0} · Chặn trùng: ${m.idempotencyReplays ?? 0}`);
+    }
+  },
+
+  async loadTelemetry() {
+    if (state.telemetryPromise) return state.telemetryPromise;
+
+    state.telemetryPromise = (async () => {
+      try {
+        // Ưu tiên 1 roundtrip duy nhất qua /api/dashboard/snapshot để giảm 75% số kết nối trình duyệt.
+        const snapRes = await fetch(`${API_BASE}/dashboard/snapshot`, { headers: requestHeaders() });
+        if (snapRes.ok) {
+          const snap = await snapRes.json().catch(() => null);
+          if (snap) {
+            this.applyTelemetryData(
+              snap.health || null,
+              snap.stats || null,
+              snap.queues || null,
+              snap.metrics || null,
+              snapRes.headers.get('X-Response-Time-Ms')
+            );
+            return;
+          }
+        }
+
+        // Dự phòng gọi 4 endpoint rời nếu API bản cũ chưa có /dashboard/snapshot.
+        if (snapRes.status === 404) {
+          const [healthRes, statsRes, qRes, metricsRes] = await Promise.all([
+            fetch(`${API_BASE}/health`, { headers: requestHeaders() }),
+            fetch(`${API_BASE}/stats`, { headers: requestHeaders() }),
+            fetch(`${API_BASE}/queues`, { headers: requestHeaders() }),
+            fetch(`${API_BASE}/metrics/summary`, { headers: requestHeaders() })
+          ]);
+          const h = (healthRes.status === 200 || healthRes.status === 503) ? await healthRes.json().catch(() => null) : null;
+          const stats = statsRes.ok ? await statsRes.json().catch(() => null) : null;
+          const q = qRes.ok ? await qRes.json().catch(() => null) : null;
+          const m = metricsRes.ok ? await metricsRes.json().catch(() => null) : null;
+          this.applyTelemetryData(h, stats, q, m, healthRes.headers.get('X-Response-Time-Ms'));
+          return;
+        }
+
+        this.applyTelemetryData(null, null, null, null, null);
+      } catch {
+        this.applyTelemetryData(null, null, null, null, null);
+      } finally {
+        state.telemetryPromise = null;
+      }
+    })();
+
+    return state.telemetryPromise;
   },
 
   renderStatusDistribution(stats) {
@@ -2407,21 +2469,39 @@ const app = {
   },
 
   async refreshActiveViews() {
-    await this.loadTelemetry();
-    if (state.tracker.id && state.tracker.phase !== 'idle') {
-      await this.syncTrackedReservation();
+    if (document.hidden) return;
+    if (state.refreshPromise) {
+      state.refreshPending = true;
+      return state.refreshPromise;
     }
-    if (state.activeView === 'dashboard') await this.loadRecentActivity();
-    if (state.activeView === 'catalog') await Promise.all([this.loadBooks(), this.loadUserLoans()]);
-    if (state.activeView === 'manage') await this.loadAllOrders();
-    if (state.activeView === 'audit') await this.loadAuditLogs();
-    if (state.activeView === 'queues') await this.loadPrometheusMetrics();
-    if (state.activeView === 'lookup') {
-      const lookupVal = document.getElementById('lookupInput')?.value.trim() || '';
-      if (GUID_REGEX.test(lookupVal)) {
-        await this.lookupOrder();
+
+    state.refreshPromise = (async () => {
+      try {
+        await this.loadTelemetry();
+        if (state.tracker.id && state.tracker.phase !== 'idle') {
+          await this.syncTrackedReservation();
+        }
+        if (state.activeView === 'dashboard') await this.loadRecentActivity();
+        else if (state.activeView === 'catalog') await Promise.all([this.loadBooks(), this.loadUserLoans()]);
+        else if (state.activeView === 'manage') await this.loadAllOrders();
+        else if (state.activeView === 'audit') await this.loadAuditLogs();
+        else if (state.activeView === 'queues') await this.loadPrometheusMetrics();
+        else if (state.activeView === 'lookup') {
+          const lookupVal = document.getElementById('lookupInput')?.value.trim() || '';
+          if (GUID_REGEX.test(lookupVal)) {
+            await this.lookupOrder();
+          }
+        }
+      } finally {
+        state.refreshPromise = null;
+        if (state.refreshPending && !document.hidden) {
+          state.refreshPending = false;
+          this.refreshActiveViews();
+        }
       }
-    }
+    })();
+
+    return state.refreshPromise;
   },
 
   async refreshAll() {
@@ -2450,6 +2530,19 @@ const app = {
   },
 
   bindEvents() {
+    // Đóng SSE ngay khi rời trang hoặc chuyển sang tab nền để không chiếm giới hạn 6 kết nối HTTP/1.1 của trình duyệt.
+    window.addEventListener('beforeunload', () => this.disconnectSse(false));
+    window.addEventListener('pagehide', () => this.disconnectSse(false));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        clearTimeout(state.pollTimer);
+        this.disconnectSse(true);
+      } else {
+        this.connectSse();
+        this.refreshActiveViews();
+      }
+    });
+
     document.getElementById('sidebarToggleBtn')?.addEventListener('click', () => this.toggleSidebar());
     document.getElementById('mobileMenuBtn')?.addEventListener('click', () => {
       document.getElementById('appShell')?.classList.toggle('mobile-nav-open');
@@ -2698,7 +2791,7 @@ const app = {
     this.bindEvents();
     await this.validateStoredSession();
     await this.loadMembers();
-    await Promise.all([this.loadDashboard(), this.loadBooks(), this.loadUserLoans()]);
+    await Promise.all([this.loadDashboard(), this.loadBooks()]);
     this.connectSse();
   }
 };

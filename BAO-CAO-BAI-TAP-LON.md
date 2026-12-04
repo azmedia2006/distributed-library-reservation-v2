@@ -73,7 +73,7 @@ Quy trình chuẩn của một phiếu đặt mượn gồm bốn bước: bạn
 Hệ thống được tổ chức theo hướng phân tầng gọn nhẹ trong giải pháp `LibraryDistributedSystem.slnx`:
 - **`Library.Domain`:** chứa các thực thể thuần (POCO) và hợp đồng thông điệp (`Book`, `User`, `Reservation`, `OutboxMessage`, `AuditLog`, `ReservationStatus`, `ReservationRequestedMessage`), không phụ thuộc thư viện hạ tầng.
 - **`Library.Infrastructure`:** chứa `LibraryDbContext`, các lớp nghiệp vụ dùng chung (`ReservationService`, `BookInventoryService`, `ConcurrencyExecutionHelper`), lớp cấu hình `Options/`, trình giao tiếp RabbitMQ (`RabbitMqPublisher`, `RabbitMqTopology`) và `SqlitePragmaInterceptor`. Việc đặt logic tồn kho tại đây giúp API, Worker và bộ kiểm thử xUnit dùng chung một nguồn chân lý duy nhất.
-- **`Library.API`:** cung cấp 26 Minimal API endpoints phân tách rõ theo nhóm (`Endpoints/`), lớp bảo mật (`Security/`), middleware (`Middleware/`), Health Checks (`Health/`), kênh đẩy thời gian thực SSE (`Realtime/`) và bộ đếm hiệu năng (`Observability/`).
+- **`Library.API`:** cung cấp 27 Minimal API endpoints phân tách rõ theo nhóm (`Endpoints/`), lớp bảo mật (`Security/`), middleware (`Middleware/`), Health Checks (`Health/`), kênh đẩy thời gian thực SSE (`Realtime/`) và bộ đếm hiệu năng (`Observability/`).
 - **`Library.Worker`:** tiến trình nền (`BackgroundService`) chạy độc lập khỏi API, vừa tiêu thụ hàng đợi RabbitMQ vừa chạy vòng Outbox Relay và quét thu hồi phiếu quá hạn giữ.
 - **`Library.WebClient`:** vừa phục vụ giao diện Web tĩnh (`wwwroot/`), vừa đóng vai trò reverse proxy nội bộ chuyển tiếp `/api/*` tới `http://library-api:5000` qua mạng Docker (tránh lộ cổng nội bộ và tránh lỗi CORS trên trình duyệt).
 - **`Library.ConsoleClient`:** ứng dụng dòng lệnh .NET 10 hỗ trợ kiểm thử nhanh toàn bộ chức năng, kiểm thử gửi đồng thời (*Burst Test*) và chống gửi trùng (`Idempotency-Key`).
@@ -174,13 +174,13 @@ stateDiagram-v2
 
 Mọi chuyển đổi không hợp lệ (ví dụ chuyển trực tiếp `Pending -> Borrowed`, `Rejected -> Borrowed`, hay trả lại phiếu đã `Returned`) đều bị từ chối ở `ReservationService` và trả về mã `400 Bad Request` kèm thông báo tiếng Việt rõ ràng.
 
-### 2.4. Đặc tả giao diện API (26 endpoints)
+### 2.4. Đặc tả giao diện API (27 endpoints)
 
-Hệ thống cài đặt đủ **5 endpoint tối thiểu** của Đề tài 20 (`GET /books`, `GET /books/{id}`, `POST /reservations`, `GET /reservations/{id}`, `GET /users/{userId}/reservations`) cùng **21 endpoint mở rộng** phục vụ đầy đủ nghiệp vụ quầy thư viện, xác thực, giám sát, xuất file CSV và kiểm thử phân tán:
+Hệ thống cài đặt đủ **5 endpoint tối thiểu** của Đề tài 20 (`GET /books`, `GET /books/{id}`, `POST /reservations`, `GET /reservations/{id}`, `GET /users/{userId}/reservations`) cùng **22 endpoint mở rộng** phục vụ đầy đủ nghiệp vụ quầy thư viện, xác thực, giám sát, xuất file CSV và kiểm thử phân tán:
 - **Quản lý sách và bạn đọc:** `POST /books` *(Thủ thư)*, `PUT /books/{id}` *(Thủ thư)*, `GET /users`, `POST /users`.
 - **Điều phối phiếu mượn:** `GET /reservations`, `PUT /reservations/{id}/status` *(Thủ thư)*, `POST /reservations/{id}/cancel`.
 - **Xác thực Thủ thư:** `POST /auth/login` (Rate Limit), `GET /auth/me`.
-- **Quan sát, thời gian thực và báo cáo:** `GET /health` (`200`/`503`), `GET /queues`, `GET /stats`, `GET /metrics`, `GET /metrics/summary`, `GET /events/stream` (SSE), `GET /audit-logs`, `GET /reservations/export.csv` *(Thủ thư)*, `GET /audit-logs/export.csv` *(Thủ thư)*.
+- **Quan sát, thời gian thực và báo cáo:** `GET /dashboard/snapshot`, `GET /health` (`200`/`503`), `GET /queues`, `GET /stats`, `GET /metrics`, `GET /metrics/summary`, `GET /events/stream` (SSE), `GET /audit-logs`, `GET /reservations/export.csv` *(Thủ thư)*, `GET /audit-logs/export.csv` *(Thủ thư)*.
 - **Kiểm thử chẩn đoán *(Thủ thư)*:** `POST /diagnostics/republish/{reservationId}`, `POST /diagnostics/poison-message`, `POST /diagnostics/replay-dlq`.
 
 Các endpoint danh sách (`GET /books`, `GET /reservations`, `GET /audit-logs`) hỗ trợ thêm phân trang tùy chọn (`?page=&pageSize=`) và trả về header `X-Total-Count`, đồng thời vẫn giữ nguyên phản hồi dạng mảng JSON khi không truyền `page` để tương thích tuyệt đối với đề bài.
@@ -253,16 +253,16 @@ Tệp `docker-compose.yml` đặt tên project `name: library-reservation-v2`, *
 
 ## Chương 5. Kiểm thử, kết quả thực nghiệm và đánh giá
 
-### 5.1. Kết quả kiểm thử tự động (38/38 test đạt)
+### 5.1. Kết quả kiểm thử tự động (40/40 test đạt)
 
-Toàn bộ giải pháp biên dịch với cờ `--configuration Release /warnaserror` đạt **0 lỗi, 0 cảnh báo** trên cả 7 project. Bộ kiểm thử tự động `tests/Library.Tests/` đạt **38/38 pass**:
+Toàn bộ giải pháp biên dịch với cờ `--configuration Release /warnaserror` đạt **0 lỗi, 0 cảnh báo** trên cả 7 project. Bộ kiểm thử tự động `tests/Library.Tests/` đạt **40/40 pass**:
 
 | Tệp kiểm thử | Số test | Nội dung kiểm chứng chính | Kết quả |
 | :--- | :---: | :--- | :---: |
 | `ReservationProcessingTests.cs` | 11 | Duyệt giữ chỗ, từ chối hết sách, Idempotent Consumer, các chuyển đổi trạng thái hợp lệ/không hợp lệ, hủy đơn hoàn kho, ghi nhận AuditLog | 11/11 Đạt |
 | `SqliteConcurrencyTests.cs` | 7 | Bắn đồng thời 10 luồng (`Task.WhenAll`) tranh chấp 1 bản sách (duyệt đúng 1, từ chối 9, kho = 0); hủy song song với Worker duyệt; trả sách/hủy phiếu 2 lần song song; điều chỉnh tổng số bản; `ExpireStaleHoldsAsync`; seed đồng thời | 7/7 Đạt |
 | `LibraryApiIntegrationTests.cs` | 6 | 5 API tối thiểu Đề tài 20, cưỡng chế `401` & Bearer Token, tạo phiếu khi RabbitMQ tắt, `/health` (`200`/`503`), kiểm tra dữ liệu đầu vào & lọc `X-Correlation-ID`, `503` trên `/diagnostics/replay-dlq` khi MQ tắt | 6/6 Đạt |
-| `DistributedFeaturesTests.cs` | 11 | `Idempotency-Key` replay (`202 -> 200`), lưu & dọn `OutboxMessage` khi MQ tắt, `/metrics` loại trừ infra/health `503`, xuất CSV (`401`/`200`, UTF-8 BOM, chống formula injection), Rate Limiting phân vùng theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON lỗi trả `400` ProblemDetails | 11/11 Đạt |
+| `DistributedFeaturesTests.cs` | 13 | `Idempotency-Key` replay (`202 -> 200`), lưu & dọn `OutboxMessage`, `/dashboard/snapshot` + nén Gzip (không nén SSE), RabbitMQ cooldown fast-fail, `/metrics` loại trừ infra/health `503`, xuất CSV (`401`/`200`, UTF-8 BOM, chống formula injection), Rate Limiting theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON lỗi trả `400` ProblemDetails | 13/13 Đạt |
 | `WorkerHelpersTests.cs` | 3 | Đọc `x-retry-count` nhiều kiểu dữ liệu, giới hạn độ dài `AuditLog.Message`, chuẩn hóa `CorrelationId` | 3/3 Đạt |
 
 ### 5.2. Kết quả thực nghiệm trên môi trường Docker Windows

@@ -49,7 +49,7 @@
     <text x="16" y="27" font-family="'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1e3a8a">Library.API</text>
     <text x="16" y="45" font-family="Consolas, monospace" font-size="11" fill="#2563eb">Host ${API_PORT:-5005} → 5000</text>
     <line x1="16" y1="56" x2="196" y2="56" stroke="#c7d2fe" stroke-width="1"/>
-    <text x="16" y="74" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• 26 Minimal API Endpoints</text>
+    <text x="16" y="74" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• 27 Minimal API Endpoints</text>
     <text x="16" y="91" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Idempotency-Key &amp; Outbox</text>
     <text x="16" y="108" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Auth Bearer &amp; Rate Limit</text>
     <text x="16" y="125" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• SSE Stream, Metrics, CSV</text>

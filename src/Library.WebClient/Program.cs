@@ -1,8 +1,19 @@
+using System.IO.Compression;
 using Library.WebClient.Configuration;
 using Library.WebClient.Proxy;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    // Chỉ nén nội dung REST/tĩnh; tuyệt đối không nén text/event-stream để giữ SSE không đệm.
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["image/svg+xml"]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 
 builder.Services
     .AddOptions<WebClientOptions>()
@@ -40,7 +51,8 @@ builder.Services
     })
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
     {
-        PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        MaxConnectionsPerServer = 64
     });
 
 builder.Services
@@ -52,7 +64,8 @@ builder.Services
     })
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
     {
-        PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        MaxConnectionsPerServer = 64
     });
 
 builder.Services.AddSingleton<ApiProxyService>();
@@ -68,8 +81,15 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 
 app.MapGet("/health", () => Results.Ok(new
 {
@@ -84,6 +104,9 @@ var api = app.MapGroup("/api");
 
 api.MapGet("/health", (HttpContext ctx, ApiProxyService proxy) =>
     proxy.ForwardGetAsync(ctx, "/health"));
+
+api.MapGet("/dashboard/snapshot", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/dashboard/snapshot"));
 
 api.MapGet("/stats", (HttpContext ctx, ApiProxyService proxy) =>
     proxy.ForwardGetAsync(ctx, "/stats"));
