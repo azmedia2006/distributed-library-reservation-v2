@@ -97,7 +97,7 @@ if errorlevel 1 (
 
 echo.
 echo [4/4] Đang chờ Library API (:%API_PORT%) và Web Client (:%WEB_PORT%) sẵn sàng...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$apiUrl='http://localhost:%API_PORT%/health'; $webUrl='http://localhost:%WEB_PORT%/health'; $ready=$false; for ($i=1; $i -le 30; $i++) { $apiOk=$false; $webOk=$false; try { $r = Invoke-WebRequest -UseBasicParsing -Uri $apiUrl -TimeoutSec 3; if ($r.StatusCode -eq 200) { $apiOk=$true } } catch { if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 503) { $apiOk=$true } }; try { $w = Invoke-WebRequest -UseBasicParsing -Uri $webUrl -TimeoutSec 3; if ($w.StatusCode -eq 200) { $webOk=$true } } catch {}; if ($apiOk -and $webOk) { $ready=$true; break }; Start-Sleep -Seconds 2 }; if (-not $ready) { exit 1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$apiUrl='http://127.0.0.1:%API_PORT%/health'; $webUrl='http://127.0.0.1:%WEB_PORT%/health'; $ready=$false; for ($i=1; $i -le 30; $i++) { $apiOk=$false; $webOk=$false; try { $r = Invoke-WebRequest -UseBasicParsing -Uri $apiUrl -TimeoutSec 3; if ($r.StatusCode -eq 200) { $apiOk=$true } } catch { if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 503) { $apiOk=$true } }; try { $w = Invoke-WebRequest -UseBasicParsing -Uri $webUrl -TimeoutSec 3; if ($w.StatusCode -eq 200) { $webOk=$true } } catch {}; if ($apiOk -and $webOk) { $ready=$true; break }; Start-Sleep -Seconds 2 }; if (-not $ready) { exit 1 }"
 if errorlevel 1 (
     echo [CẢNH BÁO] Các dịch vụ khởi động lâu hơn 60 giây. Kiểm tra trạng thái bằng:
     echo   docker compose ps
