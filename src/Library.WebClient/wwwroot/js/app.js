@@ -33,6 +33,7 @@ const state = {
   sidebarCollapsed: localStorage.getItem('lib_sidebar_collapsed') === '1',
   members: [],
   books: [],
+  allBooks: [],
   userLoans: [],
   recentOrders: [],
   bookTimer: null,
@@ -289,7 +290,7 @@ const app = {
     if (view === 'members') this.renderMembers();
     if (view === 'queues') Promise.all([this.loadTelemetry(), this.loadPrometheusMetrics()]);
     if (view === 'audit') this.loadAuditLogs();
-    if (view === 'lookup') this.renderLookupRecentChips();
+    if (view === 'lookup') this.ensureLookupRecentChips();
   },
 
   openSheet(id) {
@@ -767,6 +768,10 @@ const app = {
     const catSel = document.getElementById('catalogReaderSelect');
     if (sideSel && sideSel.value !== id) sideSel.value = id;
     if (catSel && catSel.value !== id) catSel.value = id;
+    state.userLoanMode = 'all';
+    document.querySelectorAll('#userLoanSwitch .pill-option').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-loan-mode') === 'all');
+    });
     this.syncActiveReaderInfo();
     if (reloadLoans) this.loadUserLoans();
   },
@@ -1119,6 +1124,7 @@ const app = {
       }
       state.books = await res.json();
       if (!kw && !state.bookAvailOnly) {
+        state.allBooks = state.books;
         setText('badgeBooks', `${state.books.length}`);
       }
 
@@ -1482,6 +1488,19 @@ const app = {
     if (state.activeView === 'lookup') this.renderLookupRecentChips();
   },
 
+  async ensureLookupRecentChips() {
+    this.renderLookupRecentChips();
+    if (state.recentOrders.length > 0) return;
+    try {
+      const res = await fetch(`${API_BASE}/reservations?page=1&pageSize=5`, { headers: requestHeaders() });
+      if (!res.ok) return;
+      const items = await res.json().catch(() => []);
+      this.mergeRecentOrders(items);
+    } catch {
+      // Bỏ qua khi API tạm gián đoạn.
+    }
+  },
+
   renderLookupRecentChips() {
     const box = document.getElementById('lookupRecentChips');
     if (!box) return;
@@ -1617,6 +1636,7 @@ const app = {
         body: JSON.stringify({ reason: 'Hủy phiếu từ giao diện Web.' })
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 429 && this.handleHttpRejection(res, data)) return;
       if (!res.ok) {
         notify(esc(extractErrorMessage(data, 'Không thể hủy phiếu.')), true);
         return;
@@ -2279,6 +2299,7 @@ const app = {
         body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 429 && this.handleHttpRejection(res, data)) return;
       if (!res.ok) {
         notify(esc(extractErrorMessage(data, 'Không thể tạo thẻ bạn đọc.')), true);
         return;
@@ -2349,7 +2370,8 @@ const app = {
       }
     }
 
-    for (const b of state.books.slice(0, 12)) {
+    const catalogSource = state.allBooks.length > 0 ? state.allBooks : state.books;
+    for (const b of catalogSource.slice(0, 12)) {
       if (!q || b.title.toLowerCase().includes(q) || (b.author || '').toLowerCase().includes(q) || (b.isbn || '').toLowerCase().includes(q)) {
         items.push({
           label: `Sách: ${b.title}`,
@@ -2411,6 +2433,20 @@ const app = {
     if (state.activeView === 'manage') await this.loadAllOrders();
     if (state.activeView === 'audit') await this.loadAuditLogs();
     if (state.activeView === 'queues') await this.loadPrometheusMetrics();
+  },
+
+  async runWithButtonLock(btn, fn) {
+    if (btn instanceof HTMLButtonElement) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+    }
+    try {
+      await fn();
+    } finally {
+      if (btn instanceof HTMLButtonElement) {
+        btn.disabled = false;
+      }
+    }
   },
 
   bindEvents() {
@@ -2522,11 +2558,11 @@ const app = {
         else if (act === 'export-reservations') this.exportCsv('reservations');
         else if (act === 'export-audit') this.exportCsv('audit');
         else if (act === 'load-prometheus') this.loadPrometheusMetrics();
-        else if (act === 'lab-burst') this.runLabBurst();
-        else if (act === 'lab-idempotency-key') this.runLabIdempotencyKey();
-        else if (act === 'lab-idempotent-consumer') this.runLabIdempotentConsumer();
-        else if (act === 'lab-poison') this.runLabPoison();
-        else if (act === 'lab-replay-dlq') this.runLabReplayDlq();
+        else if (act === 'lab-burst') this.runWithButtonLock(actionEl, () => this.runLabBurst());
+        else if (act === 'lab-idempotency-key') this.runWithButtonLock(actionEl, () => this.runLabIdempotencyKey());
+        else if (act === 'lab-idempotent-consumer') this.runWithButtonLock(actionEl, () => this.runLabIdempotentConsumer());
+        else if (act === 'lab-poison') this.runWithButtonLock(actionEl, () => this.runLabPoison());
+        else if (act === 'lab-replay-dlq') this.runWithButtonLock(actionEl, () => this.runLabReplayDlq());
         return;
       }
 
@@ -2580,14 +2616,14 @@ const app = {
 
       const reserveEl = target.closest('[data-reserve-book]');
       if (reserveEl) {
-        this.reserveSingle(reserveEl.getAttribute('data-reserve-book'));
+        this.runWithButtonLock(reserveEl, () => this.reserveSingle(reserveEl.getAttribute('data-reserve-book')));
         return;
       }
 
       const burstEl = target.closest('[data-burst-book]');
       if (burstEl) {
         const cnt = parseInt(burstEl.getAttribute('data-burst-count') || '3', 10);
-        this.reserveBurst(burstEl.getAttribute('data-burst-book'), cnt);
+        this.runWithButtonLock(burstEl, () => this.reserveBurst(burstEl.getAttribute('data-burst-book'), cnt));
         return;
       }
 

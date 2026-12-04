@@ -60,12 +60,12 @@ echo [3/4] Đang mở 3 tiến trình độc lập (API :%API_PORT%, Worker, Web
 echo       Cơ sở dữ liệu SQLite dùng chung: %SQLITE_DB_PATH%
 echo.
 
-start "Library.API (http://localhost:%API_PORT%)" cmd /k "chcp 65001 >nul && cd /d "%CD%" && set "ASPNETCORE_URLS=http://localhost:%API_PORT%" && dotnet run --no-build --no-launch-profile --project "src\Library.API""
-start "Library.Worker (SQLite + Fallback Sweep)" cmd /k "chcp 65001 >nul && cd /d "%CD%" && dotnet run --no-build --no-launch-profile --project "src\Library.Worker""
-start "Library.WebClient (http://localhost:%WEB_PORT%)" cmd /k "chcp 65001 >nul && cd /d "%CD%" && set "ApiUrl=http://localhost:%API_PORT%" && set "ASPNETCORE_URLS=http://localhost:%WEB_PORT%" && dotnet run --no-build --no-launch-profile --project "src\Library.WebClient""
+start "Library.API (:%API_PORT%)" /D "%CD%" cmd /k "chcp 65001 >nul && set ASPNETCORE_URLS=http://127.0.0.1:%API_PORT% && dotnet run --no-build --no-launch-profile --project src\Library.API"
+start "Library.Worker (SQLite)" /D "%CD%" cmd /k "chcp 65001 >nul && dotnet run --no-build --no-launch-profile --project src\Library.Worker"
+start "Library.WebClient (:%WEB_PORT%)" /D "%CD%" cmd /k "chcp 65001 >nul && set ApiUrl=http://127.0.0.1:%API_PORT% && set ASPNETCORE_URLS=http://127.0.0.1:%WEB_PORT% && dotnet run --no-build --no-launch-profile --project src\Library.WebClient"
 
 echo [4/4] Đang chờ Library.API và Library.WebClient khởi động xong...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$apiUrl='http://localhost:%API_PORT%/health'; $webUrl='http://localhost:%WEB_PORT%/health'; $ready=$false; for ($i=1; $i -le 25; $i++) { $apiOk=$false; $webOk=$false; try { $r = Invoke-WebRequest -UseBasicParsing -Uri $apiUrl -TimeoutSec 2; if ($r.StatusCode -eq 200) { $apiOk=$true } } catch { if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 503) { $apiOk=$true } }; try { $w = Invoke-WebRequest -UseBasicParsing -Uri $webUrl -TimeoutSec 2; if ($w.StatusCode -eq 200) { $webOk=$true } } catch {}; if ($apiOk -and $webOk) { $ready=$true; break }; Start-Sleep -Seconds 2 }; if (-not $ready) { exit 1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$apiUrl='http://127.0.0.1:%API_PORT%/health'; $webUrl='http://127.0.0.1:%WEB_PORT%/health'; $ready=$false; for ($i=1; $i -le 25; $i++) { $apiOk=$false; $webOk=$false; try { $r = Invoke-WebRequest -UseBasicParsing -Uri $apiUrl -TimeoutSec 2; if ($r.StatusCode -eq 200) { $apiOk=$true } } catch { if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 503) { $apiOk=$true } }; try { $w = Invoke-WebRequest -UseBasicParsing -Uri $webUrl -TimeoutSec 2; if ($w.StatusCode -eq 200) { $webOk=$true } } catch {}; if ($apiOk -and $webOk) { $ready=$true; break }; Start-Sleep -Seconds 2 }; if (-not $ready) { exit 1 }"
 if errorlevel 1 (
     echo [CẢNH BÁO] Quá thời gian chờ 50 giây. Hãy kiểm tra log trên 3 cửa sổ dịch vụ vừa mở.
 ) else (

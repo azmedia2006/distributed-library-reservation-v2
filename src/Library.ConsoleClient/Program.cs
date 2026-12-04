@@ -511,7 +511,26 @@ async Task UpdateOrCancelReservationAsync()
         if (res.IsSuccessStatusCode)
         {
             var body = await res.Content.ReadAsStringAsync();
-            WriteSuccess($"[THÀNH CÔNG] {body}");
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                var status = root.TryGetProperty("status", out var sEl) ? sEl.GetString() : "OK";
+                var reason = root.TryGetProperty("reasonMessage", out var rEl) ? rEl.GetString() : null;
+                var avail = root.TryGetProperty("availableCopies", out var aEl) && aEl.ValueKind == JsonValueKind.Number
+                    ? aEl.GetInt32().ToString()
+                    : null;
+                var availPart = avail is not null ? $" | Tồn kho khả dụng: {avail}" : "";
+                WriteSuccess($"[THÀNH CÔNG] Trạng thái mới: {status}{availPart}");
+                if (!string.IsNullOrWhiteSpace(reason))
+                {
+                    Console.WriteLine($"  Ghi chú: {reason}");
+                }
+            }
+            catch (JsonException)
+            {
+                WriteSuccess($"[THÀNH CÔNG] {body}");
+            }
         }
         else
         {

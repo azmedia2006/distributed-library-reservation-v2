@@ -92,16 +92,24 @@ public sealed class ApiProxyService(IHttpClientFactory httpClientFactory, ILogge
         {
             // Trình duyệt đóng kết nối SSE.
         }
+        catch (HttpRequestException) when (ct.IsCancellationRequested)
+        {
+            // Trình duyệt hủy kết nối trong lúc chờ upstream SSE.
+        }
+        catch (IOException) when (ct.IsCancellationRequested)
+        {
+            // Trình duyệt đóng luồng SSE bình thường.
+        }
         catch (HttpRequestException ex)
         {
             logger.LogWarning(ex, "SSE upstream connection failed for {Path}", upstreamPath);
-            if (!ctx.Response.HasStarted)
+            if (!ctx.Response.HasStarted && !ct.IsCancellationRequested)
             {
                 ctx.Response.StatusCode = StatusCodes.Status502BadGateway;
                 ctx.Response.ContentType = "application/json; charset=utf-8";
                 await ctx.Response.WriteAsJsonAsync(
                     new { message = "Không thể kết nối luồng sự kiện trực tiếp từ Library API." },
-                    ct);
+                    CancellationToken.None);
             }
         }
         catch (IOException ex)
@@ -126,23 +134,21 @@ public sealed class ApiProxyService(IHttpClientFactory httpClientFactory, ILogge
 
             if (includeBody)
             {
-                using var ms = new MemoryStream();
-                await ctx.Request.Body.CopyToAsync(ms, ct);
-
-                if (ms.Length > MaxProxyBodyBytes)
+                var (bodyBytes, exceededLimit) = await ReadBoundedBodyAsync(ctx.Request.Body, MaxProxyBodyBytes, ct);
+                if (exceededLimit)
                 {
                     return Results.Json(
                         new { message = "Nội dung yêu cầu vượt quá giới hạn cho phép (1 MB)." },
                         statusCode: StatusCodes.Status413PayloadTooLarge);
                 }
 
-                if (ms.Length == 0)
+                if (bodyBytes.Length == 0)
                 {
                     upstreamRequest.Content = new StringContent("{}", Encoding.UTF8, "application/json");
                 }
                 else
                 {
-                    var content = new ByteArrayContent(ms.ToArray());
+                    var content = new ByteArrayContent(bodyBytes);
                     content.Headers.ContentType =
                         MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var parsedContentType)
                             ? parsedContentType
@@ -170,6 +176,14 @@ public sealed class ApiProxyService(IHttpClientFactory httpClientFactory, ILogge
         {
             return Results.StatusCode(StatusCodes.Status499ClientClosedRequest);
         }
+        catch (HttpRequestException) when (ct.IsCancellationRequested)
+        {
+            return Results.StatusCode(StatusCodes.Status499ClientClosedRequest);
+        }
+        catch (IOException) when (ct.IsCancellationRequested)
+        {
+            return Results.StatusCode(StatusCodes.Status499ClientClosedRequest);
+        }
         catch (TaskCanceledException ex)
         {
             logger.LogWarning(ex, "Upstream Library API timed out for {Method} {Path}", method, upstreamPath);
@@ -186,6 +200,30 @@ public sealed class ApiProxyService(IHttpClientFactory httpClientFactory, ILogge
         }
     }
 
+    private static async Task<(byte[] Bytes, bool ExceededLimit)> ReadBoundedBodyAsync(
+        Stream body,
+        int maxBytes,
+        CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        while (true)
+        {
+            var read = await body.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+            if (read == 0)
+            {
+                return (ms.ToArray(), false);
+            }
+
+            if (ms.Length + read > maxBytes)
+            {
+                return ([], true);
+            }
+
+            ms.Write(buffer, 0, read);
+        }
+    }
+
     private static void CopyRequestHeaders(HttpContext ctx, HttpRequestMessage upstreamRequest)
     {
         foreach (var headerName in ForwardedRequestHeaders)
@@ -194,6 +232,19 @@ public sealed class ApiProxyService(IHttpClientFactory httpClientFactory, ILogge
             {
                 upstreamRequest.Headers.TryAddWithoutValidation(headerName, values.ToString());
             }
+        }
+
+        // Chuyển tiếp IP thực của trình duyệt qua X-Forwarded-For để Rate Limiter trên API phân biệt từng client.
+        var remoteIp = ctx.Connection.RemoteIpAddress;
+        if (remoteIp is not null)
+        {
+            var ipText = remoteIp.IsIPv4MappedToIPv6
+                ? remoteIp.MapToIPv4().ToString()
+                : remoteIp.ToString();
+
+            var existing = ctx.Request.Headers["X-Forwarded-For"].ToString();
+            var forwarded = string.IsNullOrWhiteSpace(existing) ? ipText : $"{existing}, {ipText}";
+            upstreamRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", forwarded);
         }
     }
 
@@ -256,7 +307,14 @@ public sealed class ApiProxyService(IHttpClientFactory httpClientFactory, ILogge
                     httpContext.Response.ContentType = contentType;
                 }
 
-                await httpContext.Response.Body.WriteAsync(payload, httpContext.RequestAborted);
+                try
+                {
+                    await httpContext.Response.Body.WriteAsync(payload, httpContext.RequestAborted);
+                }
+                catch (OperationCanceledException) when (httpContext.RequestAborted.IsCancellationRequested)
+                {
+                    // Trình duyệt ngắt kết nối trước khi nhận xong phản hồi.
+                }
             }
         }
     }

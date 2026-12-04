@@ -1059,6 +1059,11 @@ code, .mono {
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
+.catalog-reader-select option {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
 .catalog-reader-select:focus {
   outline: none;
   border-color: var(--accent);
@@ -1475,6 +1480,13 @@ textarea.text-input {
 
 .btn:active {
   transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  pointer-events: none;
 }
 
 .btn-primary {

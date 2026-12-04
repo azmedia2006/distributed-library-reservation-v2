@@ -249,7 +249,7 @@ docker compose up -d
 
 <a id="kiem-thu"></a>
 
-## 6. Kiểm thử tự động (33 xUnit Tests)
+## 6. Kiểm thử tự động (38 xUnit Tests)
 
 Toàn bộ solution biên dịch sạch **0 Warnings / 0 Errors** với cờ `/warnaserror` (tự động kiểm tra trên GitHub Actions tại [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)):
 
@@ -259,14 +259,14 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 ```
 
 <details>
-<summary><strong>Chi tiết 33 kịch bản kiểm thử trong <code>tests/Library.Tests/</code></strong></summary>
+<summary><strong>Chi tiết 38 kịch bản kiểm thử trong <code>tests/Library.Tests/</code></strong></summary>
 
 | Tệp kiểm thử | Số test | Phạm vi kiểm chứng |
 | :--- | :---: | :--- |
 | `ReservationProcessingTests.cs` | 11 | Nghiệp vụ lõi `ReservationService`: duyệt, từ chối, Idempotent Consumer, chuyển trạng thái `Borrowed`/`Returned`, hủy hoàn kho, ghi `AuditLog` |
 | `SqliteConcurrencyTests.cs` | 7 | Tranh chấp song song thực tế bằng `Task.WhenAll` trên SQLite WAL: 10 luồng đặt 1 bản sách, hủy song song Worker duyệt, trả/hủy đúp đồng thời, thu hồi quá hạn giữ `ExpireStaleHoldsAsync`, seed đồng thời |
 | `LibraryApiIntegrationTests.cs` | 6 | Kiểm thử tích hợp qua `WebApplicationFactory<Program>`: 5 API bắt buộc, phân quyền `401`/Bearer Token, Health Check `200`/`503`, chuẩn hóa `X-Correlation-ID` |
-| `DistributedFeaturesTests.cs` | 6 | `Idempotency-Key` replay (`202` → `200`), lưu `OutboxMessage` khi RabbitMQ tắt, `/metrics` & `/metrics/summary`, xuất CSV UTF-8 BOM chống formula injection, Rate Limiting `429`, luồng SSE `/events/stream` |
+| `DistributedFeaturesTests.cs` | 11 | `Idempotency-Key` replay (`202` → `200`), lưu & dọn `OutboxMessage` khi RabbitMQ tắt, `/metrics` loại trừ infra/health `503`, xuất CSV UTF-8 BOM chống formula injection, Rate Limiting phân vùng theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON hỏng trả `400` ProblemDetails |
 | `WorkerHelpersTests.cs` | 3 | Đọc header `x-retry-count`, cắt giới hạn độ dài thông điệp audit và chuẩn hóa `CorrelationId` |
 
 </details>
@@ -277,7 +277,7 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 
 ```text
 .
-├── .github/workflows/ci.yml              # CI build /warnaserror, chạy 33 xUnit tests và kiểm tra Compose
+├── .github/workflows/ci.yml              # CI build /warnaserror, chạy 38 xUnit tests và kiểm tra Compose
 ├── .editorconfig                         # Quy ước định dạng mã nguồn C# / .NET 10
 ├── .dockerignore                         # Loại trừ bin/, obj/, .git/, .localdata/ khi build image
 ├── .env.example                          # Mẫu biến môi trường cổng host và tài khoản thủ thư
@@ -290,7 +290,7 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 │   ├── Library.Worker/                   # Consumer RabbitMQ, Outbox Relay, Hold Expiry Sweeper, Retry & DLQ
 │   ├── Library.WebClient/                # Reverse Proxy (REST/CSV/SSE) và giao diện Web (8 màn hình)
 │   └── Library.ConsoleClient/            # Ứng dụng dòng lệnh CLI (13 chức năng)
-├── tests/Library.Tests/                  # 33 kiểm thử tự động (xUnit)
+├── tests/Library.Tests/                  # 38 kiểm thử tự động (xUnit)
 ├── docs/
 │   ├── KICH-BAN-DEMO-BAO-VE.md           # Kịch bản trình bày 5–7 phút và 12 câu hỏi vấn đáp
 │   └── assets/                           # Banner, sơ đồ kiến trúc SVG và ảnh chụp giao diện thực tế

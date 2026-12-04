@@ -253,16 +253,16 @@ Tệp `docker-compose.yml` đặt tên project `name: library-reservation-v2`, *
 
 ## Chương 5. Kiểm thử, kết quả thực nghiệm và đánh giá
 
-### 5.1. Kết quả kiểm thử tự động (33/33 test đạt)
+### 5.1. Kết quả kiểm thử tự động (38/38 test đạt)
 
-Toàn bộ giải pháp biên dịch với cờ `--configuration Release /warnaserror` đạt **0 lỗi, 0 cảnh báo** trên cả 7 project. Bộ kiểm thử tự động `tests/Library.Tests/` đạt **33/33 pass**:
+Toàn bộ giải pháp biên dịch với cờ `--configuration Release /warnaserror` đạt **0 lỗi, 0 cảnh báo** trên cả 7 project. Bộ kiểm thử tự động `tests/Library.Tests/` đạt **38/38 pass**:
 
 | Tệp kiểm thử | Số test | Nội dung kiểm chứng chính | Kết quả |
 | :--- | :---: | :--- | :---: |
 | `ReservationProcessingTests.cs` | 11 | Duyệt giữ chỗ, từ chối hết sách, Idempotent Consumer, các chuyển đổi trạng thái hợp lệ/không hợp lệ, hủy đơn hoàn kho, ghi nhận AuditLog | 11/11 Đạt |
 | `SqliteConcurrencyTests.cs` | 7 | Bắn đồng thời 10 luồng (`Task.WhenAll`) tranh chấp 1 bản sách (duyệt đúng 1, từ chối 9, kho = 0); hủy song song với Worker duyệt; trả sách/hủy phiếu 2 lần song song; điều chỉnh tổng số bản; `ExpireStaleHoldsAsync`; seed đồng thời | 7/7 Đạt |
 | `LibraryApiIntegrationTests.cs` | 6 | 5 API tối thiểu Đề tài 20, cưỡng chế `401` & Bearer Token, tạo phiếu khi RabbitMQ tắt, `/health` (`200`/`503`), kiểm tra dữ liệu đầu vào & lọc `X-Correlation-ID`, `503` trên `/diagnostics/replay-dlq` khi MQ tắt | 6/6 Đạt |
-| `DistributedFeaturesTests.cs` | 6 | `Idempotency-Key` replay (`202 -> 200`, `Idempotency-Replayed: true`), lưu `OutboxMessage` nguyên tử khi MQ tắt, `/metrics` & `/metrics/summary`, xuất CSV (`401`/`200`, UTF-8 BOM, chống formula injection), Rate Limiting `429`, bắt tay SSE `/events/stream` | 6/6 Đạt |
+| `DistributedFeaturesTests.cs` | 11 | `Idempotency-Key` replay (`202 -> 200`), lưu & dọn `OutboxMessage` khi MQ tắt, `/metrics` loại trừ infra/health `503`, xuất CSV (`401`/`200`, UTF-8 BOM, chống formula injection), Rate Limiting phân vùng theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON lỗi trả `400` ProblemDetails | 11/11 Đạt |
 | `WorkerHelpersTests.cs` | 3 | Đọc `x-retry-count` nhiều kiểu dữ liệu, giới hạn độ dài `AuditLog.Message`, chuẩn hóa `CorrelationId` | 3/3 Đạt |
 
 ### 5.2. Kết quả thực nghiệm trên môi trường Docker Windows
