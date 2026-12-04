@@ -1,6 +1,74 @@
-@Library.API_HostAddress = http://localhost:5257
+@LibraryApi_HostAddress = http://localhost:5005
+@StaffToken = replace-with-token-from-login
 
-GET {{Library.API_HostAddress}}/weatherforecast/
+### 1. Kiểm tra trạng thái dịch vụ (200 Healthy / 503 Degraded-Unhealthy)
+GET {{LibraryApi_HostAddress}}/health
 Accept: application/json
 
-###
+### 2. Số liệu hàng đợi RabbitMQ và Outbox
+GET {{LibraryApi_HostAddress}}/queues
+Accept: application/json
+
+### 3. Thống kê tổng quan kho sách và phiếu mượn
+GET {{LibraryApi_HostAddress}}/stats
+Accept: application/json
+
+### 4. Chỉ số hiệu năng chuẩn Prometheus
+GET {{LibraryApi_HostAddress}}/metrics
+Accept: text/plain
+
+### 5. Tóm tắt hiệu năng hệ thống (JSON)
+GET {{LibraryApi_HostAddress}}/metrics/summary
+Accept: application/json
+
+### 6. Luồng sự kiện thời gian thực (SSE)
+GET {{LibraryApi_HostAddress}}/events/stream
+Accept: text/event-stream
+
+### 7. Đăng nhập tài khoản thủ thư
+POST {{LibraryApi_HostAddress}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "thuthu",
+  "password": "123456"
+}
+
+### 8. Kiểm tra phiên đăng nhập thủ thư
+GET {{LibraryApi_HostAddress}}/auth/me
+Authorization: Bearer {{StaffToken}}
+
+### 9. Danh sách đầu sách (hỗ trợ phân trang)
+GET {{LibraryApi_HostAddress}}/books?availableOnly=false&page=1&pageSize=20
+Accept: application/json
+
+### 10. Chi tiết đầu sách và số bản khả dụng
+GET {{LibraryApi_HostAddress}}/books/cccccccc-cccc-cccc-cccc-cccccccccccc
+Accept: application/json
+
+### 11. Gửi yêu cầu đặt mượn bất đồng bộ (kèm Idempotency-Key)
+POST {{LibraryApi_HostAddress}}/reservations
+Content-Type: application/json
+X-Correlation-ID: demo-trace-001
+Idempotency-Key: idem-demo-001
+
+{
+  "bookId": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+  "userId": "11111111-1111-1111-1111-111111111111"
+}
+
+### 12. Danh sách sách đang đặt/mượn của bạn đọc
+GET {{LibraryApi_HostAddress}}/users/11111111-1111-1111-1111-111111111111/reservations?activeOnly=true
+Accept: application/json
+
+### 13. Xuất danh sách phiếu đặt mượn ra CSV (yêu cầu Thủ thư)
+GET {{LibraryApi_HostAddress}}/reservations/export.csv
+Authorization: Bearer {{StaffToken}}
+
+### 14. Xuất nhật ký xử lý ra CSV (yêu cầu Thủ thư)
+GET {{LibraryApi_HostAddress}}/audit-logs/export.csv?take=200
+Authorization: Bearer {{StaffToken}}
+
+### 15. Phát lại bản tin từ Dead Letter Queue (yêu cầu Thủ thư)
+POST {{LibraryApi_HostAddress}}/diagnostics/replay-dlq?maxCount=10
+Authorization: Bearer {{StaffToken}}
