@@ -208,15 +208,28 @@ public sealed class RabbitMqPublisher(
             {
                 EnsureConnectedLocked();
 
-                for (var i = 0; i < limit; i++)
+                // Pull up to the current DLQ depth FIRST before republishing so a poison message rejected
+                // back into DLQ by Worker cannot be re-popped multiple times inside the same replay batch.
+                var initialDlq = _channel!.QueueDeclarePassive(RabbitMqConstants.DeadLetterQueueName);
+                var targetCount = (int)Math.Min((uint)limit, initialDlq.MessageCount);
+                var batch = new List<BasicGetResult>(targetCount);
+
+                for (var i = 0; i < targetCount; i++)
                 {
                     ct.ThrowIfCancellationRequested();
-
-                    var delivery = _channel!.BasicGet(RabbitMqConstants.DeadLetterQueueName, autoAck: false);
+                    var delivery = _channel.BasicGet(RabbitMqConstants.DeadLetterQueueName, autoAck: false);
                     if (delivery is null)
                     {
                         break;
                     }
+
+                    batch.Add(delivery);
+                }
+
+                for (var idx = 0; idx < batch.Count; idx++)
+                {
+                    var delivery = batch[idx];
+                    ct.ThrowIfCancellationRequested();
 
                     var messageCorrelationId = AuditMessageHelper.SanitizeCorrelationId(
                         string.IsNullOrWhiteSpace(delivery.BasicProperties?.CorrelationId)
@@ -249,23 +262,27 @@ public sealed class RabbitMqPublisher(
                     }
                     catch
                     {
-                        try
+                        // Requeue the failing delivery and any un-replayed deliveries pulled in this batch.
+                        for (var r = idx; r < batch.Count; r++)
                         {
-                            if (_channel.IsOpen)
+                            try
                             {
-                                _channel.BasicNack(delivery.DeliveryTag, multiple: false, requeue: true);
+                                if (_channel.IsOpen)
+                                {
+                                    _channel.BasicNack(batch[r].DeliveryTag, multiple: false, requeue: true);
+                                }
                             }
-                        }
-                        catch
-                        {
-                            // Connection already dropped; broker will requeue unacked delivery.
+                            catch
+                            {
+                                // Connection already dropped; broker will requeue unacked deliveries.
+                            }
                         }
 
                         throw;
                     }
                 }
 
-                var dlqOk = _channel!.QueueDeclarePassive(RabbitMqConstants.DeadLetterQueueName);
+                var dlqOk = _channel.QueueDeclarePassive(RabbitMqConstants.DeadLetterQueueName);
                 remaining = dlqOk.MessageCount;
             }
             catch

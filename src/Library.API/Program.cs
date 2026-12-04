@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Library.API.Configuration;
@@ -46,6 +47,7 @@ builder.Services.AddHostedService<AuditChangeWatcherService>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -59,7 +61,7 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("auth", httpContext =>
     {
         var rl = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
-        var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var key = ResolveClientPartitionKey(httpContext);
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = rl.AuthPermitLimit,
@@ -72,7 +74,7 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("reservations", httpContext =>
     {
         var rl = httpContext.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
-        var key = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var key = ResolveClientPartitionKey(httpContext);
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = rl.ReservationsPermitLimit,
@@ -178,6 +180,22 @@ app.MapUserEndpoints();
 app.MapReservationEndpoints();
 
 app.Run();
+
+static string ResolveClientPartitionKey(HttpContext httpContext)
+{
+    var forwardedFor = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+    if (!string.IsNullOrWhiteSpace(forwardedFor))
+    {
+        var firstHop = forwardedFor.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(firstHop) && IPAddress.TryParse(firstHop, out var parsedIp))
+        {
+            return parsedIp.ToString();
+        }
+    }
+
+    return httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+}
 
 static async Task InitializeDatabaseAsync(WebApplication app)
 {

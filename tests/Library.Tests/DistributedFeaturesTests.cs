@@ -327,6 +327,133 @@ public sealed class DistributedFeaturesTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, faviconRes.StatusCode);
     }
 
+    [Fact]
+    public async Task Metrics_ExcludesInfraAndHealthEndpoints_EvenWhenHealthReturns503Degraded()
+    {
+        // Simulate cold-start / degraded RabbitMQ where /health returns 503 Degraded.
+        _publisher.ThrowOnPublish = true;
+
+        for (var i = 0; i < 3; i++)
+        {
+            var healthRes = await _client.GetAsync("/health");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, healthRes.StatusCode);
+        }
+
+        await _client.GetAsync("/favicon.ico");
+        await _client.GetAsync("/metrics");
+        await _client.GetAsync("/swagger/v1/swagger.json");
+
+        var summaryRes = await _client.GetAsync("/metrics/summary");
+        summaryRes.EnsureSuccessStatusCode();
+        using var summaryDoc = JsonDocument.Parse(await summaryRes.Content.ReadAsStringAsync());
+
+        Assert.Equal(0, summaryDoc.RootElement.GetProperty("totalRequests").GetInt64());
+        Assert.Equal(0, summaryDoc.RootElement.GetProperty("errorRequests").GetInt64());
+
+        // Real API traffic must still be tracked cleanly.
+        var booksRes = await _client.GetAsync("/books");
+        Assert.Equal(HttpStatusCode.OK, booksRes.StatusCode);
+
+        var summaryAfter = await _client.GetAsync("/metrics/summary");
+        using var afterDoc = JsonDocument.Parse(await summaryAfter.Content.ReadAsStringAsync());
+        Assert.Equal(1, afterDoc.RootElement.GetProperty("totalRequests").GetInt64());
+        Assert.Equal(0, afterDoc.RootElement.GetProperty("errorRequests").GetInt64());
+    }
+
+    [Fact]
+    public async Task MalformedJsonPayload_Returns400VietnameseProblemDetails()
+    {
+        using var content = new StringContent("{ bad json", Encoding.UTF8, "application/json");
+        var res = await _client.PostAsync("/users", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        var body = await res.Content.ReadAsStringAsync();
+        Assert.False(string.IsNullOrWhiteSpace(body));
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal(400, doc.RootElement.GetProperty("status").GetInt32());
+        Assert.True(doc.RootElement.TryGetProperty("message", out var msgProp));
+        Assert.False(string.IsNullOrWhiteSpace(msgProp.GetString()));
+        Assert.True(doc.RootElement.TryGetProperty("correlationId", out _));
+    }
+
+    [Fact]
+    public async Task CancelPendingReservation_WhileRabbitMqDown_CleansUpOutboxPendingCount()
+    {
+        _publisher.ThrowOnPublish = true;
+
+        var createRes = await _client.PostAsJsonAsync("/reservations", new { bookId = SeedBookId, userId = SeedUserId });
+        Assert.Equal(HttpStatusCode.Accepted, createRes.StatusCode);
+        using var createdDoc = JsonDocument.Parse(await createRes.Content.ReadAsStringAsync());
+        var reservationId = createdDoc.RootElement.GetProperty("id").GetGuid();
+
+        var cancelRes = await _client.PostAsync($"/reservations/{reservationId}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, cancelRes.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
+        var pendingOutbox = await db.OutboxMessages
+            .CountAsync(o => o.AggregateId == reservationId && o.ProcessedAtUtc == null);
+        Assert.Equal(0, pendingOutbox);
+    }
+
+    [Fact]
+    public async Task RateLimiting_PartitionsPerXForwardedForClientIpBehindProxy()
+    {
+        var rlDbPath = Path.Combine(Path.GetTempPath(), $"library-xff-{Guid.NewGuid():N}.db");
+        using var rlFactory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("Database:Provider", "Sqlite");
+            builder.UseSetting("ConnectionStrings:LibraryDb", $"Data Source={rlDbPath}");
+            builder.UseSetting("StaffAuth:Username", "thuthu");
+            builder.UseSetting("StaffAuth:Password", "xff-pass-123");
+            builder.UseSetting("StaffAuth:SigningKey", "XffRateLimitTest-SigningKey-Min16Chars!");
+            builder.UseSetting("RateLimiting:AuthPermitLimit", "1");
+            builder.UseSetting("RateLimiting:AuthWindowSeconds", "60");
+
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IMessagePublisher>();
+                services.AddSingleton<IMessagePublisher>(new TestPublisher());
+            });
+        });
+
+        try
+        {
+            using var rlClient = rlFactory.CreateClient();
+
+            // Client IP A exhausts its 1-request permit.
+            using var reqA1 = new HttpRequestMessage(HttpMethod.Post, "/auth/login")
+            {
+                Content = JsonContent.Create(new { username = "thuthu", password = "wrong" })
+            };
+            reqA1.Headers.Add("X-Forwarded-For", "203.0.113.10");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await rlClient.SendAsync(reqA1)).StatusCode);
+
+            using var reqA2 = new HttpRequestMessage(HttpMethod.Post, "/auth/login")
+            {
+                Content = JsonContent.Create(new { username = "thuthu", password = "wrong" })
+            };
+            reqA2.Headers.Add("X-Forwarded-For", "203.0.113.10");
+            Assert.Equal(HttpStatusCode.TooManyRequests, (await rlClient.SendAsync(reqA2)).StatusCode);
+
+            // Distinct Client IP B behind the same proxy still gets its own independent bucket.
+            using var reqB1 = new HttpRequestMessage(HttpMethod.Post, "/auth/login")
+            {
+                Content = JsonContent.Create(new { username = "thuthu", password = "wrong" })
+            };
+            reqB1.Headers.Add("X-Forwarded-For", "203.0.113.20");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await rlClient.SendAsync(reqB1)).StatusCode);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TryDelete(rlDbPath);
+            TryDelete($"{rlDbPath}-wal");
+            TryDelete($"{rlDbPath}-shm");
+        }
+    }
+
     public void Dispose()
     {
         _client.Dispose();

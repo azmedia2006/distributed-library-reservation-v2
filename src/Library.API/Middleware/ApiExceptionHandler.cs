@@ -19,11 +19,25 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         var correlationId = httpContext.Items[CorrelationIdMiddleware.ItemKey]?.ToString()
             ?? Guid.NewGuid().ToString("N");
 
+        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+        {
+            _logger.LogDebug(
+                "[CorrelationId: {CorrelationId}] Client cancelled {Method} {Path}",
+                correlationId, httpContext.Request.Method, httpContext.Request.Path);
+
+            if (!httpContext.Response.HasStarted)
+            {
+                httpContext.Response.StatusCode = 499;
+            }
+
+            return true;
+        }
+
         int statusCode;
         string title;
         string detail;
 
-        if (exception is BadHttpRequestException or JsonException)
+        if (IsBadPayloadException(exception))
         {
             statusCode = StatusCodes.Status400BadRequest;
             title = "Dữ liệu yêu cầu không hợp lệ";
@@ -63,10 +77,27 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         problem.Extensions["message"] = detail;
         problem.Extensions["correlationId"] = correlationId;
 
-        httpContext.Response.StatusCode = statusCode;
-        httpContext.Response.ContentType = "application/problem+json; charset=utf-8";
-        await httpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
+        if (!httpContext.Response.HasStarted)
+        {
+            httpContext.Response.StatusCode = statusCode;
+            httpContext.Response.ContentType = "application/problem+json; charset=utf-8";
+            await httpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
+        }
+
         return true;
+    }
+
+    private static bool IsBadPayloadException(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is BadHttpRequestException or JsonException)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsDatabaseUnavailable(Exception ex)

@@ -14,7 +14,7 @@ public sealed class ObservabilityAndSecurityMiddleware(RequestDelegate next, Lib
     public async Task InvokeAsync(HttpContext context)
     {
         var startTimestamp = Stopwatch.GetTimestamp();
-        var isSseStream = context.Request.Path.StartsWithSegments("/events/stream", StringComparison.OrdinalIgnoreCase);
+        var excludedFromMetrics = IsExcludedFromMetrics(context.Request.Path);
 
         ApplySecurityHeaders(context.Response.Headers);
 
@@ -32,14 +32,25 @@ public sealed class ObservabilityAndSecurityMiddleware(RequestDelegate next, Lib
         }
         finally
         {
-            if (!isSseStream)
+            if (!excludedFromMetrics)
             {
                 var elapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
-                var isError = context.Response.StatusCode >= StatusCodes.Status500InternalServerError;
+                var statusCode = context.Response.StatusCode;
+                var isClientAborted = context.RequestAborted.IsCancellationRequested || statusCode == 499;
+                var isError = !isClientAborted && statusCode >= StatusCodes.Status500InternalServerError;
                 _metrics.RecordRequest(elapsedMs, isError);
             }
         }
     }
+
+    // Exclude infrastructure probes, docs, favicon, and long-lived SSE streams from API request/error/latency KPIs.
+    private static bool IsExcludedFromMetrics(PathString path) =>
+        path == "/" ||
+        path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWithSegments("/metrics", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWithSegments("/favicon.ico", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWithSegments("/swagger", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWithSegments("/events/stream", StringComparison.OrdinalIgnoreCase);
 
     private static void ApplySecurityHeaders(IHeaderDictionary headers)
     {

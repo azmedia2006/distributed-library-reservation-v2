@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using Library.Domain;
@@ -26,6 +27,7 @@ public sealed class Worker(
 
     // RabbitMQ.Client IModel is not thread-safe; serialize Ack/Nack/Reject and reconnect disposal under one lock.
     private readonly Lock _channelLock = new();
+    private readonly ConcurrentDictionary<Guid, DateTime> _outboxNextRetryUtc = new();
     private IConnection? _connection;
     private IModel? _channel;
 
@@ -475,14 +477,10 @@ public sealed class Worker(
             ct.ThrowIfCancellationRequested();
             var corrId = AuditMessageHelper.SanitizeCorrelationId(item.CorrelationId);
 
-            // Exponential backoff check for previously failed outbox messages
-            if (item.RetryCount > 0)
+            // Exponential backoff measured from the last failed relay attempt (not original CreatedAtUtc).
+            if (_outboxNextRetryUtc.TryGetValue(item.Id, out var nextRetryUtc) && DateTime.UtcNow < nextRetryUtc)
             {
-                var minWait = TimeSpan.FromSeconds(Math.Min(60, Math.Pow(2, item.RetryCount)));
-                if (DateTime.UtcNow - item.CreatedAtUtc < minWait)
-                {
-                    continue;
-                }
+                continue;
             }
 
             try
@@ -525,6 +523,8 @@ public sealed class Worker(
                         .ExecuteUpdateAsync(s => s.SetProperty(r => r.PublishedToQueue, true), ct);
                 }
 
+                _outboxNextRetryUtc.TryRemove(item.Id, out _);
+
                 _logger.LogInformation(
                     "[CorrelationId: {CorrelationId}] Outbox Relay dispatched message {OutboxId} for Reservation {ReservationId} to RabbitMQ.",
                     corrId, item.Id, item.AggregateId);
@@ -547,6 +547,16 @@ public sealed class Worker(
                         .ExecuteUpdateAsync(s => s
                             .SetProperty(o => o.RetryCount, nextRetry)
                             .SetProperty(o => o.LastError, errorText), ct);
+                }
+
+                if (nextRetry >= maxRetries)
+                {
+                    _outboxNextRetryUtc.TryRemove(item.Id, out _);
+                }
+                else
+                {
+                    var backoffSeconds = Math.Min(60, Math.Pow(2, nextRetry));
+                    _outboxNextRetryUtc[item.Id] = DateTime.UtcNow.AddSeconds(backoffSeconds);
                 }
 
                 _logger.LogWarning(

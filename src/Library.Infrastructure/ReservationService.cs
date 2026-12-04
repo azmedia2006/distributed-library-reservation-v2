@@ -64,6 +64,10 @@ public sealed class ReservationService(
         "Không tìm thấy thông tin sách trong hệ thống.";
     private const string HoldExpiredReasonMessage =
         "Hết thời hạn giữ sách tự động. Phiếu đã được đóng và bản sách đã hoàn trả về kho khả dụng.";
+    private const string PendingCancelledDefaultReason =
+        "Đơn đặt mượn đang chờ duyệt đã được hủy.";
+    private const string ReservedCancelledDefaultReason =
+        "Đơn đặt trước đã được hủy và hoàn trả bản sách vào kho khả dụng.";
 
     private readonly LibraryDbContext _db = db;
     private readonly ILogger<ReservationService> _logger = logger;
@@ -137,20 +141,20 @@ public sealed class ReservationService(
         string? actor = null,
         CancellationToken ct = default)
     {
-        var normalizedReason = string.IsNullOrWhiteSpace(reason)
-            ? "Đơn đặt trước đã được hủy và hoàn trả bản sách vào kho khả dụng."
+        var customReason = string.IsNullOrWhiteSpace(reason)
+            ? null
             : AuditMessageHelper.ClampMessage(reason, 480);
 
         if (!_db.Database.IsRelational())
         {
-            return await CancelReservationInMemoryAsync(reservationId, normalizedReason, correlationId, actor, ct);
+            return await CancelReservationInMemoryAsync(reservationId, customReason, correlationId, actor, ct);
         }
 
         return await ConcurrencyExecutionHelper.ExecuteWithRetryAsync(
             _db,
             _logger,
             nameof(CancelReservationAsync),
-            token => CancelReservationRelationalAsync(reservationId, normalizedReason, correlationId, actor, token),
+            token => CancelReservationRelationalAsync(reservationId, customReason, correlationId, actor, token),
             ct);
     }
 
@@ -521,7 +525,7 @@ public sealed class ReservationService(
 
     private async Task<ReservationStatusUpdateResult> CancelReservationRelationalAsync(
         Guid reservationId,
-        string normalizedReason,
+        string? customReason,
         string? correlationId,
         string? actor,
         CancellationToken ct)
@@ -530,13 +534,15 @@ public sealed class ReservationService(
         try
         {
             var now = DateTime.UtcNow;
+            var pendingReason = customReason ?? PendingCancelledDefaultReason;
+            var reservedReason = customReason ?? ReservedCancelledDefaultReason;
 
             var cancelledPending = await _db.Reservations
                 .Where(r => r.Id == reservationId && r.Status == ReservationStatus.Pending)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(r => r.Status, ReservationStatus.Rejected)
                     .SetProperty(r => r.ProcessedAt, r => r.ProcessedAt ?? now)
-                    .SetProperty(r => r.ReasonMessage, normalizedReason), ct);
+                    .SetProperty(r => r.ReasonMessage, pendingReason), ct);
 
             var wasReserved = false;
             if (cancelledPending == 0)
@@ -546,7 +552,7 @@ public sealed class ReservationService(
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(r => r.Status, ReservationStatus.Rejected)
                         .SetProperty(r => r.ProcessedAt, r => r.ProcessedAt ?? now)
-                        .SetProperty(r => r.ReasonMessage, normalizedReason), ct);
+                        .SetProperty(r => r.ReasonMessage, reservedReason), ct);
 
                 if (cancelledReserved == 0)
                 {
@@ -586,6 +592,15 @@ public sealed class ReservationService(
                         .SetProperty(
                             b => b.AvailableCopies,
                             b => b.AvailableCopies < b.TotalCopies ? b.AvailableCopies + 1 : b.TotalCopies), ct);
+            }
+            else
+            {
+                // Mark any pending OutboxMessage as processed so cancelled Pending records do not linger in Outbox.
+                await _db.OutboxMessages
+                    .Where(o => o.AggregateId == reservationId && o.ProcessedAtUtc == null)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.ProcessedAtUtc, now)
+                        .SetProperty(o => o.LastError, (string?)null), ct);
             }
 
             var book = await _db.Books
@@ -840,7 +855,7 @@ public sealed class ReservationService(
 
     private async Task<ReservationStatusUpdateResult> CancelReservationInMemoryAsync(
         Guid reservationId,
-        string normalizedReason,
+        string? customReason,
         string? correlationId,
         string? actor,
         CancellationToken ct)
@@ -868,16 +883,28 @@ public sealed class ReservationService(
                     reservation.Book?.AvailableCopies);
             }
 
+            var now = DateTime.UtcNow;
             var wasReserved = reservation.Status == ReservationStatus.Reserved;
             reservation.Status = ReservationStatus.Rejected;
-            reservation.ProcessedAt ??= DateTime.UtcNow;
-            reservation.ReasonMessage = normalizedReason;
+            reservation.ProcessedAt ??= now;
+            reservation.ReasonMessage = customReason ?? (wasReserved ? ReservedCancelledDefaultReason : PendingCancelledDefaultReason);
 
             if (wasReserved && reservation.Book is not null)
             {
                 reservation.Book.AvailableCopies = Math.Min(
                     reservation.Book.TotalCopies,
                     reservation.Book.AvailableCopies + 1);
+            }
+            else
+            {
+                var pendingOutbox = await _db.OutboxMessages
+                    .Where(o => o.AggregateId == reservation.Id && o.ProcessedAtUtc == null)
+                    .ToListAsync(ct);
+                foreach (var item in pendingOutbox)
+                {
+                    item.ProcessedAtUtc = now;
+                    item.LastError = null;
+                }
             }
 
             var cid = !string.IsNullOrWhiteSpace(reservation.CorrelationId)

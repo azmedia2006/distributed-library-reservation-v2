@@ -85,6 +85,7 @@ public sealed class LibraryEventBus(LibraryMetrics metrics) : IDisposable
             if (_subscribers.TryRemove(id, out _))
             {
                 channel.Writer.TryComplete();
+                _metrics.DecrementSseConnections();
             }
         }
 
