@@ -4,7 +4,7 @@
 
 <p>
   <a href="https://github.com/azmedia2006/distributed-library-reservation-v2/actions/workflows/ci.yml">
-    <img src="https://github.com/azmedia2006/distributed-library-reservation-v2/actions/workflows/ci.yml/badge.svg" alt="CI Build & Tests">
+    <img src="https://github.com/azmedia2006/distributed-library-reservation-v2/actions/workflows/ci.yml/badge.svg" alt="CI Build &amp; Tests">
   </a>
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 10">
   <img src="https://img.shields.io/badge/C%23-14-2563EB" alt="C# 14">
@@ -34,14 +34,10 @@ Hệ thống tách toàn bộ luồng đặt mượn sách ra khỏi yêu cầu 
 > [!TIP]
 > **Chạy nhanh 1 cú nhấp trên Windows:** Nhấp đúp [`start-windows.bat`](./start-windows.bat) (cần bật Docker Desktop). Script tự xử lý đường dẫn tiếng Việt có dấu cách, tự phát hiện và đổi cổng host nếu máy đang bận (`5672`/`15672`...), build tuần tự các service và chờ `/health` đạt `200 Healthy` trước khi mở trình duyệt tại `http://localhost:8088`.
 
-> [!NOTE]
-> **Thông tin đăng nhập & dữ liệu mẫu sẵn có:**
-> - Tài khoản Thủ thư mặc định (`StaffAuth`): `thuthu` / `123456` (dùng cho thao tác thêm/sửa kho sách, giao/nhận trả sách, xuất Excel CSV và công cụ kiểm thử DLQ).
-> - Dữ liệu mẫu nạp tự động gồm **3 bạn đọc** và **5 đầu sách** (12 bản), trong đó cuốn *Building Microservices: Designing Fine-Grained Systems* có đúng **1 bản khả dụng** để kiểm thử tranh chấp đồng thời.
-
 ---
 
 <a id="giao-dien-thuc-te"></a>
+
 ## 1. Giao diện thực tế
 
 ### Màn hình Tổng quan & Sơ đồ luồng phân tán trực tiếp (SSE)
@@ -66,6 +62,7 @@ Hệ thống tách toàn bộ luồng đặt mượn sách ra khỏi yêu cầu 
 ---
 
 <a id="dap-ung-de-tai"></a>
+
 ## 2. Đáp ứng yêu cầu Đề tài 20 & Điểm mở rộng
 
 | Hạng mục | Yêu cầu theo đề bài & hướng dẫn chung | Cách triển khai trong dự án |
@@ -84,6 +81,7 @@ Hệ thống tách toàn bộ luồng đặt mượn sách ra khỏi yêu cầu 
 ---
 
 <a id="kien-truc"></a>
+
 ## 3. Kiến trúc hệ thống & Luồng xử lý
 
 ![Sơ đồ kiến trúc hệ thống](./docs/assets/architecture.svg)
@@ -100,17 +98,17 @@ sequenceDiagram
     participant W as Library.Worker
 
     C->>API: POST /reservations (Idempotency-Key, X-Correlation-ID)
-    API->>DB: Giao dịch nguyên tử: lưu Pending + OutboxMessage + AuditLog
+    API->>DB: Lưu nguyên tử Pending + OutboxMessage + AuditLog
     API->>MQ: Publish bền vững (Publisher Confirms)
     API-->>C: 202 Accepted (hoặc 200 Idempotency-Replayed nếu trùng khóa)
     MQ->>W: Consume tuần tự (prefetch = 1)
-    W->>DB: Atomic SQL (WHERE Status = Pending & AvailableCopies > 0)
+    W->>DB: Atomic SQL (WHERE Status = Pending, kiểm tra còn bản)
     alt Còn bản khả dụng
-        W->>DB: Cập nhật Reserved (+48h giữ sách) & giảm AvailableCopies (-1)
+        W->>DB: Cập nhật Reserved (+48h giữ sách) và trừ 1 bản
     else Hết sách
         W->>DB: Cập nhật Rejected (Hết bản khả dụng)
     end
-    W->>MQ: BasicAck (lỗi tạm thời: retry 1s/2s/4s; vượt 3 lần → DLQ)
+    W->>MQ: BasicAck (lỗi tạm thời thử lại 1s, 2s, 4s - quá 3 lần đẩy DLQ)
     API-->>C: Đẩy sự kiện library-update qua SSE (/events/stream)
 ```
 
@@ -137,6 +135,7 @@ Schema định nghĩa trong [`src/Library.Infrastructure/LibraryDbContext.cs`](.
 ---
 
 <a id="chay-nhanh-windows"></a>
+
 ## 4. Chạy nhanh trên Windows
 
 ### Các script hỗ trợ sẵn trên Windows
@@ -156,6 +155,11 @@ Có thể tùy chỉnh cổng host và cấu hình qua tệp `.env` (tham khảo
 - **Health Check:** `http://localhost:5005/health`
 - **RabbitMQ Management:** `http://localhost:15672` *(hoặc cổng đã đổi tự động như `15673`, tài khoản `guest` / `guest`)*
 
+> [!NOTE]
+> **Tài khoản & dữ liệu mẫu khởi tạo sẵn:**
+> - Tài khoản Thủ thư mặc định (`StaffAuth`): `thuthu` / `123456` (dùng cho thao tác thêm/sửa kho sách, giao/nhận trả sách, xuất Excel CSV và công cụ kiểm thử DLQ).
+> - Dữ liệu mẫu nạp tự động gồm **3 bạn đọc** và **5 đầu sách** (12 bản), trong đó cuốn *Building Microservices: Designing Fine-Grained Systems* có đúng **1 bản khả dụng** để kiểm thử tranh chấp đồng thời.
+
 ### Chạy thủ công bằng dòng lệnh Docker
 
 ```powershell
@@ -170,6 +174,7 @@ docker compose up -d
 ---
 
 <a id="danh-sach-api"></a>
+
 ## 5. Danh sách API (26 endpoints)
 
 ### 5 API tối thiểu theo Đề tài 20
@@ -214,6 +219,7 @@ docker compose up -d
 ---
 
 <a id="kiem-thu"></a>
+
 ## 6. Kiểm thử tự động (33 xUnit Tests)
 
 Toàn bộ solution biên dịch sạch **0 Warnings / 0 Errors** với cờ `/warnaserror` (tự động kiểm tra trên GitHub Actions tại [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)):
@@ -271,6 +277,7 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 ---
 
 <a id="tai-lieu"></a>
+
 ## 8. Tài liệu nộp bài & bảo vệ
 
 | Tài liệu | Nội dung |

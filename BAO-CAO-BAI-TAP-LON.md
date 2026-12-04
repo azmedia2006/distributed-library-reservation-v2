@@ -97,15 +97,15 @@ erDiagram
         varchar Author
         varchar ISBN
         varchar Description
-        int TotalCopies "CHECK >= 0"
-        int AvailableCopies "CHECK >= 0 AND <= TotalCopies"
+        int TotalCopies "CHECK khong am"
+        int AvailableCopies "CHECK 0..TotalCopies"
         timestamptz CreatedAt
     }
 
     USERS {
         uuid Id PK
         varchar FullName
-        varchar Email "UNIQUE (Email <> '')"
+        varchar Email "UNIQUE (Email khac rong)"
         varchar PhoneNumber
         timestamptz CreatedAt
     }
