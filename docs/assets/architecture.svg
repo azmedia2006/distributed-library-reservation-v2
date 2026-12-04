@@ -1,112 +1,128 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 390" width="100%" height="100%" role="img" aria-label="Sơ đồ kiến trúc hệ thống thư viện phân tán">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 440" width="100%" height="100%" role="img" aria-label="Sơ đồ kiến trúc hệ thống thư viện và đặt mượn sách phân tán">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#1e40af"/>
     </marker>
     <marker id="arrowWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#b91c1c"/>
     </marker>
   </defs>
 
-  <!-- Canvas -->
-  <rect width="1080" height="390" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <!-- Nền ngoài -->
+  <rect width="1160" height="440" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
 
-  <!-- Docker Network Zone -->
-  <rect x="238" y="24" width="816" height="342" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="5 4"/>
-  <text x="256" y="47" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#64748b">
-    Docker Bridge Network (library_network)
+  <!-- Vùng mạng Docker -->
+  <rect x="24" y="22" width="1112" height="396" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="42" y="46" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12" font-weight="600" fill="#475569">
+    Docker Bridge Network (library_network) — Project: library-reservation-v2
   </text>
 
-  <!-- Clients Column (Outside / Edge) -->
-  <g transform="translate(28, 76)">
-    <rect width="176" height="92" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
-    <text x="16" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Web Client</text>
-    <text x="16" y="45" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" fill="#1d4ed8">localhost:8088</text>
-    <text x="16" y="65" font-family="-apple-system, sans-serif" font-size="11.5" fill="#475569">Giao diện Web &amp;</text>
-    <text x="16" y="80" font-family="-apple-system, sans-serif" font-size="11.5" fill="#475569">Internal Reverse Proxy</text>
+  <!-- Web Client -->
+  <g transform="translate(46, 84)">
+    <rect width="190" height="108" rx="8" fill="#ffffff" stroke="#1e40af" stroke-width="1.4"/>
+    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Library.WebClient</text>
+    <text x="14" y="43" font-family="Consolas, monospace" font-size="11" fill="#1e40af">Host ${WEB_PORT:-8088} → 8080</text>
+    <line x1="14" y1="54" x2="176" y2="54" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Giao diện Web (8 màn hình)</text>
+    <text x="14" y="90" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Proxy REST, CSV &amp; SSE</text>
   </g>
 
-  <g transform="translate(28, 206)">
-    <rect width="176" height="84" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3"/>
-    <text x="16" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Console Client</text>
-    <text x="16" y="45" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" fill="#475569">.NET 10 CLI App</text>
-    <text x="16" y="66" font-family="-apple-system, sans-serif" font-size="11.5" fill="#475569">Menu 9 chức năng &amp; Test</text>
+  <!-- Console Client -->
+  <g transform="translate(46, 238)">
+    <rect width="190" height="98" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Library.ConsoleClient</text>
+    <text x="14" y="43" font-family="Consolas, monospace" font-size="11" fill="#475569">.NET 10 CLI (profile: cli)</text>
+    <line x1="14" y1="54" x2="176" y2="54" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• 13 chức năng tương tác</text>
+    <text x="14" y="88" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Burst Test &amp; Idempotency</text>
   </g>
 
   <!-- Library API -->
-  <g transform="translate(268, 128)">
-    <rect width="200" height="114" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
-    <text x="16" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1e3a8a">Library.API</text>
-    <text x="16" y="47" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" fill="#1d4ed8">Port 5005 → 5000</text>
-    <line x1="16" y1="58" x2="184" y2="58" stroke="#bfdbfe" stroke-width="1"/>
-    <text x="16" y="77" font-family="-apple-system, sans-serif" font-size="11.5" fill="#1e40af">• ASP.NET Core Minimal API</text>
-    <text x="16" y="95" font-family="-apple-system, sans-serif" font-size="11.5" fill="#1e40af">• Trả 202 Accepted + Trace ID</text>
+  <g transform="translate(294, 138)">
+    <rect width="212" height="144" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.5"/>
+    <text x="14" y="26" font-family="'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1e3a8a">Library.API</text>
+    <text x="14" y="44" font-family="Consolas, monospace" font-size="11" fill="#1e40af">Host ${API_PORT:-5005} → 5000</text>
+    <line x1="14" y1="55" x2="198" y2="55" stroke="#bfdbfe" stroke-width="1"/>
+    <text x="14" y="73" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• 26 Minimal API Endpoints</text>
+    <text x="14" y="90" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Idempotency-Key &amp; Outbox</text>
+    <text x="14" y="107" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Auth Bearer &amp; Rate Limit</text>
+    <text x="14" y="124" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• SSE Stream, Metrics, CSV</text>
   </g>
 
   <!-- RabbitMQ Broker -->
-  <g transform="translate(546, 66)">
-    <rect width="218" height="104" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.4"/>
-    <text x="16" y="27" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#9a3412">RabbitMQ Broker</text>
-    <text x="16" y="45" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" fill="#c2410c">Port 5672 / UI 15672</text>
-    <line x1="16" y1="55" x2="202" y2="55" stroke="#fed7aa" stroke-width="1"/>
-    <text x="16" y="74" font-family="ui-monospace, monospace" font-size="11" fill="#7c2d12">Ex: library.exchange</text>
-    <text x="16" y="91" font-family="ui-monospace, monospace" font-size="11" fill="#7c2d12">Q : library.reservations.queue</text>
+  <g transform="translate(612, 68)">
+    <rect width="224" height="114" rx="8" fill="#fff7ed" stroke="#d97706" stroke-width="1.4"/>
+    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#9a3412">RabbitMQ Broker</text>
+    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#b45309">AMQP :5672 / UI :15672</text>
+    <line x1="14" y1="54" x2="210" y2="54" stroke="#fed7aa" stroke-width="1"/>
+    <text x="14" y="72" font-family="Consolas, monospace" font-size="10.5" fill="#7c2d12">Ex: library.exchange</text>
+    <text x="14" y="88" font-family="Consolas, monospace" font-size="10.5" fill="#7c2d12">Q : library.reservations.queue</text>
+    <text x="14" y="104" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#9a3412">Publisher Confirms + Volume</text>
   </g>
 
   <!-- Dead Letter Queue -->
-  <g transform="translate(832, 66)">
-    <rect width="194" height="104" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="4 3"/>
-    <text x="16" y="27" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#991b1b">Dead Letter Queue</text>
-    <text x="16" y="46" font-family="ui-monospace, monospace" font-size="10.5" fill="#b91c1c">library.exchange.dlx</text>
-    <line x1="16" y1="56" x2="178" y2="56" stroke="#fecaca" stroke-width="1"/>
-    <text x="16" y="75" font-family="-apple-system, sans-serif" font-size="11.5" fill="#7f1d1d">Cô lập gói tin lỗi sau</text>
-    <text x="16" y="91" font-family="-apple-system, sans-serif" font-size="11.5" fill="#7f1d1d">3 lần thử lại thất bại</text>
+  <g transform="translate(910, 68)">
+    <rect width="204" height="114" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="4 3"/>
+    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#991b1b">Dead Letter Queue</text>
+    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#b91c1c">library.exchange.dlx</text>
+    <line x1="14" y1="54" x2="190" y2="54" stroke="#fecaca" stroke-width="1"/>
+    <text x="14" y="72" font-family="Consolas, monospace" font-size="10.5" fill="#7f1d1d">library.reservations.dlq</text>
+    <text x="14" y="89" font-family="'Segoe UI', sans-serif" font-size="11" fill="#7f1d1d">Cô lập lỗi JSON / quá 3 retry</text>
+    <text x="14" y="105" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#7f1d1d">Phát lại qua /diagnostics/replay-dlq</text>
+  </g>
+
+  <!-- Database (PostgreSQL / SQLite) -->
+  <g transform="translate(612, 248)">
+    <rect width="224" height="138" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.4"/>
+    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#065f46">PostgreSQL 16 / SQLite WAL</text>
+    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#047857">library_db (5 bảng + CHECK)</text>
+    <line x1="14" y1="54" x2="210" y2="54" stroke="#a7f3d0" stroke-width="1"/>
+    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• Books, Users, Reservations</text>
+    <text x="14" y="89" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• OutboxMessages (Outbox)</text>
+    <text x="14" y="106" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• AuditLogs (Correlation ID)</text>
+    <text x="14" y="123" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#047857">Unique IdempotencyKey &amp; Email</text>
   </g>
 
   <!-- Reservation Worker -->
-  <g transform="translate(816, 222)">
-    <rect width="210" height="116" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
-    <text x="16" y="27" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1e3a8a">Library.Worker</text>
-    <text x="16" y="45" font-family="ui-monospace, monospace" font-size="11" fill="#1d4ed8">BackgroundService</text>
-    <line x1="16" y1="56" x2="194" y2="56" stroke="#bfdbfe" stroke-width="1"/>
-    <text x="16" y="75" font-family="-apple-system, sans-serif" font-size="11.5" fill="#1e40af">• Kiểm tra Idempotency</text>
-    <text x="16" y="92" font-family="-apple-system, sans-serif" font-size="11.5" fill="#1e40af">• Giao dịch Serializable</text>
-    <text x="16" y="108" font-family="-apple-system, sans-serif" font-size="11.5" fill="#1e40af">• Quét bù đơn Pending</text>
+  <g transform="translate(910, 248)">
+    <rect width="204" height="138" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.4"/>
+    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1e3a8a">Library.Worker</text>
+    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#1e40af">BackgroundService (Prefetch=1)</text>
+    <line x1="14" y1="54" x2="190" y2="54" stroke="#bfdbfe" stroke-width="1"/>
+    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Atomic SQL &amp; Idempotent</text>
+    <text x="14" y="89" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Retry lùi mũ (1s, 2s, 4s)</text>
+    <text x="14" y="106" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Outbox Relay / DB Sweep</text>
+    <text x="14" y="123" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Tự thu hồi phiếu quá hạn giữ</text>
   </g>
 
-  <!-- PostgreSQL 16 -->
-  <g transform="translate(546, 228)">
-    <rect width="218" height="110" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.4"/>
-    <text x="16" y="27" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#065f46">PostgreSQL 16</text>
-    <text x="16" y="45" font-family="ui-monospace, monospace" font-size="11" fill="#047857">library_db (Port 5432)</text>
-    <line x1="16" y1="56" x2="202" y2="56" stroke="#a7f3d0" stroke-width="1"/>
-    <text x="16" y="75" font-family="-apple-system, sans-serif" font-size="11.5" fill="#064e3b">Bảng: Books, Users,</text>
-    <text x="16" y="92" font-family="-apple-system, sans-serif" font-size="11.5" fill="#064e3b">Reservations (+CorrelationId)</text>
-  </g>
+  <!-- Kết nối Clients -> API -->
+  <path d="M 236 138 L 264 138 L 264 188 L 292 188" fill="none" stroke="#1e40af" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
+  <path d="M 236 286 L 264 286 L 264 232 L 292 232" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
 
-  <!-- Connectors -->
-  <!-- Web -> API -->
-  <path d="M 204 122 L 234 122 L 234 166 L 266 166" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <!-- CLI -> API -->
-  <path d="M 204 248 L 234 248 L 234 202 L 266 202" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <!-- API -> RabbitMQ -->
+  <path d="M 506 176 L 610 132" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <rect x="510" y="114" width="96" height="20" rx="4" fill="#f8fafc"/>
+  <text x="558" y="128" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">2. Publish AMQP</text>
 
-  <!-- (1) API -> Postgres -->
-  <path d="M 468 214 L 544 268" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <text x="482" y="256" font-family="-apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#334155">1. Lưu Pending</text>
+  <!-- API -> DB -->
+  <path d="M 506 244 L 610 296" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <rect x="498" y="284" width="110" height="20" rx="4" fill="#f8fafc"/>
+  <text x="553" y="298" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">1. Pending + Outbox</text>
 
-  <!-- (2) API -> RabbitMQ -->
-  <path d="M 468 156 L 544 120" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <text x="474" y="126" font-family="-apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#334155">2. Publish AMQP</text>
-
-  <!-- (3) RabbitMQ -> Worker -->
-  <path d="M 710 170 L 856 220" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <text x="752" y="208" font-family="-apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#334155">3. Consume</text>
+  <!-- RabbitMQ -> Worker -->
+  <path d="M 768 182 L 944 246" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <rect x="786" y="204" width="102" height="20" rx="4" fill="#f8fafc"/>
+  <text x="837" y="218" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">3. Consume AMQP</text>
 
   <!-- Worker -> DLQ -->
-  <path d="M 928 222 L 928 172" fill="none" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrowWarn)"/>
-  <text x="936" y="201" font-family="-apple-system, sans-serif" font-size="10.5" fill="#b91c1c">Quá 3 lần thử</text>
+  <path d="M 1012 248 L 1012 184" fill="none" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrowWarn)"/>
+  <text x="1020" y="220" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#b91c1c">Reject → DLQ</text>
 
-  <!-- (4) Worker -> Postgres -->
-  <path d="M 816 284 L 766 284" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <text x="769" y="274" font-family="-apple-system, sans-serif" font-size="10.5" font-weight="600" fill="#334155">4. Duyệt kho</text>
+  <!-- Worker <-> DB -->
+  <path d="M 910 318 L 838 318" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <text x="873" y="309" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">4. Duyệt kho</text>
+  <text x="873" y="335" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10" fill="#475569">&amp; Outbox Relay</text>
 </svg>

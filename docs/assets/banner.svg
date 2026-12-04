@@ -31,8 +31,8 @@
   <text x="52" y="140" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="500" fill="#334155">
     Xử lý hàng đợi bất đồng bộ với ASP.NET Core (.NET 10), RabbitMQ, Background Worker &amp; PostgreSQL 16
   </text>
-  <text x="52" y="168" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" fill="#64748b">
-    Loại bỏ nghẽn khóa cơ sở dữ liệu • Chống Overbooking bằng giao dịch Serializable • Tự phục hồi qua Retry, DLQ &amp; Pending Sweep
+  <text x="52" y="168" font-family="'Segoe UI', -apple-system, sans-serif" font-size="13.5" fill="#64748b">
+    Transactional Outbox • Atomic Conditional SQL chống Overbooking • Retry, DLQ, Replay &amp; SSE trực tiếp
   </text>
 
   <!-- Bottom Key Metrics Strip -->
@@ -43,14 +43,14 @@
 
     <rect x="252" y="0" width="246" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
     <text x="268" y="21" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#64748b">GIAO TIẾP &amp; HÀNG ĐỢI</text>
-    <text x="268" y="40" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#c2410c">14 REST APIs + RabbitMQ DLQ</text>
+    <text x="268" y="40" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="700" fill="#c2410c">26 REST APIs + Outbox &amp; DLQ</text>
 
     <rect x="514" y="0" width="248" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
     <text x="530" y="21" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#64748b">TOÀN VẸN TỒN KHO</text>
-    <text x="530" y="40" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#15803d">Idempotent &amp; Serializable Tx</text>
+    <text x="530" y="40" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="700" fill="#15803d">Idempotent &amp; Atomic SQL Tx</text>
 
     <rect x="778" y="0" width="238" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
     <text x="794" y="21" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#64748b">KIỂM THỬ &amp; TRUY VẾT</text>
-    <text x="794" y="40" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#1e3a8a">8 xUnit Tests + Correlation ID</text>
+    <text x="794" y="40" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="700" fill="#1e3a8a">33 xUnit Tests + Correlation ID</text>
   </g>
 </svg>
