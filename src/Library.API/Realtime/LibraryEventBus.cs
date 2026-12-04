@@ -18,9 +18,11 @@ public sealed class LibraryEventBus(LibraryMetrics metrics) : IDisposable
     private readonly LibraryMetrics _metrics = metrics;
     private readonly ConcurrentDictionary<Guid, Channel<LibraryRealtimeEvent>> _subscribers = new();
     private readonly SemaphoreSlim _changeSignal = new(0, 1);
+    private long _changeVersion;
 
     public bool HasSubscribers => !_subscribers.IsEmpty;
     public int SubscriberCount => _subscribers.Count;
+    public long ChangeVersion => Interlocked.Read(ref _changeVersion);
 
     public (Guid SubscriptionId, ChannelReader<LibraryRealtimeEvent> Reader) Subscribe()
     {
@@ -34,7 +36,7 @@ public sealed class LibraryEventBus(LibraryMetrics metrics) : IDisposable
 
         _subscribers[id] = channel;
         _metrics.IncrementSseConnections();
-        NotifyLocalChange();
+        SignalWatcher();
         return (id, channel.Reader);
     }
 
@@ -61,6 +63,12 @@ public sealed class LibraryEventBus(LibraryMetrics metrics) : IDisposable
     }
 
     public void NotifyLocalChange()
+    {
+        Interlocked.Increment(ref _changeVersion);
+        SignalWatcher();
+    }
+
+    private void SignalWatcher()
     {
         if (_changeSignal.CurrentCount == 0)
         {

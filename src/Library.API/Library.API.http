@@ -5,6 +5,10 @@
 GET {{LibraryApi_HostAddress}}/health
 Accept: application/json
 
+### 1b. Tải gộp Dashboard Snapshot (Health + Stats + Queues + Metrics)
+GET {{LibraryApi_HostAddress}}/dashboard/snapshot
+Accept: application/json
+
 ### 2. Số liệu hàng đợi RabbitMQ và Outbox
 GET {{LibraryApi_HostAddress}}/queues
 Accept: application/json

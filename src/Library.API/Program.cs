@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -12,6 +13,7 @@ using Library.API.Security;
 using Library.Infrastructure;
 using Library.Infrastructure.Options;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
@@ -43,7 +45,23 @@ builder.Services.AddSingleton<StaffTokenService>();
 builder.Services.AddScoped<RequireLibrarianEndpointFilter>();
 builder.Services.AddSingleton<LibraryMetrics>();
 builder.Services.AddSingleton<LibraryEventBus>();
+builder.Services.AddSingleton<DashboardTelemetryService>();
 builder.Services.AddHostedService<AuditChangeWatcherService>();
+
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    // Keep text/event-stream excluded so SSE responses stream unbuffered in real time.
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
+    [
+        "application/problem+json",
+        "text/csv"
+    ]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = CompressionLevel.Fastest);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -168,6 +186,7 @@ app.UseMiddleware<ObservabilityAndSecurityMiddleware>();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 app.UseCors();
+app.UseResponseCompression();
 app.UseRateLimiter();
 
 app.UseSwagger();

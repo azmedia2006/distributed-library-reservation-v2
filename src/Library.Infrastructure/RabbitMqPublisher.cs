@@ -50,12 +50,63 @@ public sealed class RabbitMqPublisher(
     IOptions<RabbitMqOptions> options,
     ILogger<RabbitMqPublisher> logger) : IMessagePublisher, IDisposable
 {
+    private static readonly TimeSpan TelemetryCacheTtl = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan ConnectFailureCooldown = TimeSpan.FromSeconds(3);
+
     private readonly RabbitMqOptions _options = options.Value;
     private readonly ILogger<RabbitMqPublisher> _logger = logger;
-    private readonly Lock _lock = new();
+
+    // _ioLock serializes RabbitMQ.Client IModel operations; _stateLock guards fast in-memory cache/cooldown checks without blocking on TCP I/O.
+    private readonly Lock _ioLock = new();
+    private readonly Lock _stateLock = new();
+
     private IConnection? _connection;
     private IModel? _channel;
     private bool _disposed;
+
+    private RabbitMqQueueMetrics? _cachedMetrics;
+    private DateTimeOffset _cachedMetricsExpiresAtUtc = DateTimeOffset.MinValue;
+    private bool _cachedHealth;
+    private DateTimeOffset _cachedHealthExpiresAtUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _connectCooldownUntilUtc = DateTimeOffset.MinValue;
+
+    private static RabbitMqQueueMetrics DisconnectedMetrics() =>
+        new(false,
+            RabbitMqConstants.ReservationQueueName,
+            0,
+            0,
+            RabbitMqConstants.DeadLetterQueueName,
+            0);
+
+    private void InvalidateTelemetryCache()
+    {
+        lock (_stateLock)
+        {
+            _cachedMetricsExpiresAtUtc = DateTimeOffset.MinValue;
+            _cachedHealthExpiresAtUtc = DateTimeOffset.MinValue;
+        }
+    }
+
+    private void RecordConnectFailure()
+    {
+        var now = DateTimeOffset.UtcNow;
+        lock (_stateLock)
+        {
+            _connectCooldownUntilUtc = now + ConnectFailureCooldown;
+            _cachedHealth = false;
+            _cachedHealthExpiresAtUtc = now + TelemetryCacheTtl;
+            _cachedMetrics = DisconnectedMetrics();
+            _cachedMetricsExpiresAtUtc = now + TelemetryCacheTtl;
+        }
+    }
+
+    private bool IsInConnectCooldown(DateTimeOffset now)
+    {
+        lock (_stateLock)
+        {
+            return now < _connectCooldownUntilUtc;
+        }
+    }
 
     private void EnsureConnectedLocked()
     {
@@ -75,6 +126,11 @@ public sealed class RabbitMqPublisher(
         RabbitMqTopology.EnsureDeclared(_channel);
         _channel.ConfirmSelect();
 
+        lock (_stateLock)
+        {
+            _connectCooldownUntilUtc = DateTimeOffset.MinValue;
+        }
+
         _logger.LogInformation(
             "Connected to RabbitMQ ({Host}:{Port}) with Publisher Confirms enabled and topology verified.",
             _options.Host, _options.Port);
@@ -86,6 +142,7 @@ public sealed class RabbitMqPublisher(
         try { _connection?.Dispose(); } catch { /* ignore cleanup error */ }
         _channel = null;
         _connection = null;
+        InvalidateTelemetryCache();
     }
 
     public Task PublishAsync<T>(
@@ -102,7 +159,7 @@ public sealed class RabbitMqPublisher(
         var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message));
         var confirmTimeout = TimeSpan.FromSeconds(_options.PublishConfirmTimeoutSeconds);
 
-        lock (_lock)
+        lock (_ioLock)
         {
             try
             {
@@ -126,10 +183,12 @@ public sealed class RabbitMqPublisher(
                     body: body);
 
                 _channel.WaitForConfirmsOrDie(confirmTimeout);
+                InvalidateTelemetryCache();
             }
             catch
             {
                 ResetConnectionLocked();
+                RecordConnectFailure();
                 throw;
             }
         }
@@ -154,7 +213,7 @@ public sealed class RabbitMqPublisher(
         var body = Encoding.UTF8.GetBytes(rawPayload);
         var confirmTimeout = TimeSpan.FromSeconds(_options.PublishConfirmTimeoutSeconds);
 
-        lock (_lock)
+        lock (_ioLock)
         {
             try
             {
@@ -174,10 +233,12 @@ public sealed class RabbitMqPublisher(
                     body: body);
 
                 _channel.WaitForConfirmsOrDie(confirmTimeout);
+                InvalidateTelemetryCache();
             }
             catch
             {
                 ResetConnectionLocked();
+                RecordConnectFailure();
                 throw;
             }
         }
@@ -202,7 +263,7 @@ public sealed class RabbitMqPublisher(
         var replayed = 0;
         uint remaining = 0;
 
-        lock (_lock)
+        lock (_ioLock)
         {
             try
             {
@@ -262,7 +323,6 @@ public sealed class RabbitMqPublisher(
                     }
                     catch
                     {
-                        // Requeue the failing delivery and any un-replayed deliveries pulled in this batch.
                         for (var r = idx; r < batch.Count; r++)
                         {
                             try
@@ -284,10 +344,12 @@ public sealed class RabbitMqPublisher(
 
                 var dlqOk = _channel.QueueDeclarePassive(RabbitMqConstants.DeadLetterQueueName);
                 remaining = dlqOk.MessageCount;
+                InvalidateTelemetryCache();
             }
             catch
             {
                 ResetConnectionLocked();
+                RecordConnectFailure();
                 throw;
             }
         }
@@ -302,15 +364,39 @@ public sealed class RabbitMqPublisher(
 
     public RabbitMqQueueMetrics GetQueueMetrics()
     {
+        var now = DateTimeOffset.UtcNow;
+        lock (_stateLock)
+        {
+            if (_cachedMetrics is not null && now < _cachedMetricsExpiresAtUtc)
+            {
+                return _cachedMetrics;
+            }
+        }
+
+        if (IsInConnectCooldown(now))
+        {
+            return DisconnectedMetrics();
+        }
+
         try
         {
-            lock (_lock)
+            RabbitMqQueueMetrics fresh;
+            lock (_ioLock)
             {
+                var afterLockNow = DateTimeOffset.UtcNow;
+                lock (_stateLock)
+                {
+                    if (_cachedMetrics is not null && afterLockNow < _cachedMetricsExpiresAtUtc)
+                    {
+                        return _cachedMetrics;
+                    }
+                }
+
                 EnsureConnectedLocked();
                 var mainOk = _channel!.QueueDeclarePassive(RabbitMqConstants.ReservationQueueName);
                 var dlqOk = _channel.QueueDeclarePassive(RabbitMqConstants.DeadLetterQueueName);
 
-                return new RabbitMqQueueMetrics(
+                fresh = new RabbitMqQueueMetrics(
                     true,
                     RabbitMqConstants.ReservationQueueName,
                     mainOk.MessageCount,
@@ -318,42 +404,81 @@ public sealed class RabbitMqPublisher(
                     RabbitMqConstants.DeadLetterQueueName,
                     dlqOk.MessageCount);
             }
+
+            var updatedAt = DateTimeOffset.UtcNow;
+            lock (_stateLock)
+            {
+                _cachedMetrics = fresh;
+                _cachedMetricsExpiresAtUtc = updatedAt + TelemetryCacheTtl;
+                _cachedHealth = true;
+                _cachedHealthExpiresAtUtc = updatedAt + TelemetryCacheTtl;
+            }
+
+            return fresh;
         }
         catch (Exception ex)
         {
-            lock (_lock)
+            lock (_ioLock)
             {
                 ResetConnectionLocked();
             }
 
+            RecordConnectFailure();
             _logger.LogWarning("Unable to inspect RabbitMQ queue metrics: {Message}", ex.Message);
-            return new RabbitMqQueueMetrics(
-                false,
-                RabbitMqConstants.ReservationQueueName,
-                0,
-                0,
-                RabbitMqConstants.DeadLetterQueueName,
-                0);
+            return DisconnectedMetrics();
         }
     }
 
     public bool CheckHealth()
     {
+        var now = DateTimeOffset.UtcNow;
+        lock (_stateLock)
+        {
+            if (now < _cachedHealthExpiresAtUtc)
+            {
+                return _cachedHealth;
+            }
+        }
+
+        if (IsInConnectCooldown(now))
+        {
+            return false;
+        }
+
         try
         {
-            lock (_lock)
+            bool healthy;
+            lock (_ioLock)
             {
+                var afterLockNow = DateTimeOffset.UtcNow;
+                lock (_stateLock)
+                {
+                    if (afterLockNow < _cachedHealthExpiresAtUtc)
+                    {
+                        return _cachedHealth;
+                    }
+                }
+
                 EnsureConnectedLocked();
-                return _connection is { IsOpen: true } && _channel is { IsOpen: true };
+                healthy = _connection is { IsOpen: true } && _channel is { IsOpen: true };
             }
+
+            lock (_stateLock)
+            {
+                _cachedHealth = healthy;
+                _cachedHealthExpiresAtUtc = DateTimeOffset.UtcNow + TelemetryCacheTtl;
+            }
+
+            return healthy;
         }
         catch (Exception ex)
         {
-            lock (_lock)
+            lock (_ioLock)
             {
                 ResetConnectionLocked();
             }
 
+            RecordConnectFailure();
             _logger.LogWarning("RabbitMQ health check failed: {Message}", ex.Message);
             return false;
         }
@@ -361,7 +486,7 @@ public sealed class RabbitMqPublisher(
 
     public void Dispose()
     {
-        lock (_lock)
+        lock (_ioLock)
         {
             if (_disposed)
             {

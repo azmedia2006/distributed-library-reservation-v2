@@ -6,12 +6,10 @@ using Library.API.Realtime;
 using Library.API.Security;
 using Library.Domain;
 using Library.Infrastructure;
-using Library.Infrastructure.Options;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 
 namespace Library.API.Endpoints;
 
@@ -56,37 +54,11 @@ public static class SystemEndpoints
 
         app.MapGet("/health", async (
             HealthCheckService healthCheckService,
-            IOptions<DatabaseOptions> dbOptions,
+            DashboardTelemetryService telemetry,
             CancellationToken ct) =>
         {
-            var report = await healthCheckService.CheckHealthAsync(ct);
-
-            var dbEntry = report.Entries.TryGetValue("database", out var dbVal)
-                ? dbVal.Status
-                : HealthStatus.Unhealthy;
-            var mqEntry = report.Entries.TryGetValue("rabbitmq", out var mqVal)
-                ? mqVal.Status
-                : HealthStatus.Degraded;
-
-            var statusText = report.Status switch
-            {
-                HealthStatus.Healthy => "Healthy",
-                HealthStatus.Degraded => "Degraded",
-                _ => "Unhealthy"
-            };
-
-            var payload = new
-            {
-                status = statusText,
-                database = dbEntry == HealthStatus.Healthy ? "Connected" : "Disconnected",
-                rabbitmq = mqEntry == HealthStatus.Healthy ? "Connected" : "Disconnected",
-                databaseProvider = dbOptions.Value.IsSqlite
-                    ? DatabaseOptions.SqliteProvider
-                    : DatabaseOptions.PostgresProvider,
-                timestampUtc = DateTime.UtcNow
-            };
-
-            var statusCode = report.Status == HealthStatus.Healthy
+            var (payload, overallStatus) = await telemetry.GetHealthAsync(healthCheckService, ct);
+            var statusCode = overallStatus == HealthStatus.Healthy
                 ? StatusCodes.Status200OK
                 : StatusCodes.Status503ServiceUnavailable;
 
@@ -96,48 +68,26 @@ public static class SystemEndpoints
         .WithTags("System")
         .WithSummary("Kiểm tra tình trạng kết nối thực tế của Cơ sở dữ liệu và RabbitMQ (200 Healthy / 503 Degraded-Unhealthy)");
 
-        app.MapGet("/queues", async (
-            IMessagePublisher publisher,
+        app.MapGet("/dashboard/snapshot", async (
+            HealthCheckService healthCheckService,
             LibraryDbContext db,
-            IOptions<RabbitMqOptions> mqOptions,
-            IOptions<WorkerOptions> workerOptions,
+            DashboardTelemetryService telemetry,
             CancellationToken ct) =>
         {
-            var metrics = publisher.GetQueueMetrics();
-            var maxOutboxRetries = workerOptions.Value.OutboxMaxRetries;
-            var since24h = DateTime.UtcNow.AddHours(-24);
+            var snapshot = await telemetry.GetDashboardSnapshotAsync(healthCheckService, db, ct);
+            return Results.Ok(snapshot);
+        })
+        .WithName("GetDashboardSnapshot")
+        .WithTags("System")
+        .WithSummary("Tải gộp Health, Thống kê, Hàng đợi/Outbox và Hiệu năng trong một yêu cầu duy nhất");
 
-            var outboxPending = await db.OutboxMessages
-                .AsNoTracking()
-                .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount < maxOutboxRetries, ct);
-
-            var outboxFailed = await db.OutboxMessages
-                .AsNoTracking()
-                .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount >= maxOutboxRetries, ct);
-
-            var outboxProcessedLast24h = await db.OutboxMessages
-                .AsNoTracking()
-                .CountAsync(o => o.ProcessedAtUtc != null && o.ProcessedAtUtc >= since24h, ct);
-
-            return Results.Ok(new
-            {
-                metrics.Connected,
-                exchangeName = RabbitMqConstants.ExchangeName,
-                metrics.MainQueueName,
-                metrics.MainQueueMessages,
-                metrics.MainQueueConsumers,
-                deadLetterExchangeName = RabbitMqConstants.DeadLetterExchangeName,
-                metrics.DeadLetterQueueName,
-                metrics.DeadLetterMessages,
-                maxRetryCount = mqOptions.Value.MaxRetryCount,
-                outbox = new
-                {
-                    pending = outboxPending,
-                    failed = outboxFailed,
-                    processedLast24h = outboxProcessedLast24h
-                },
-                timestampUtc = DateTime.UtcNow
-            });
+        app.MapGet("/queues", async (
+            LibraryDbContext db,
+            DashboardTelemetryService telemetry,
+            CancellationToken ct) =>
+        {
+            var queues = await telemetry.GetQueuesAsync(db, ct);
+            return Results.Ok(queues);
         })
         .WithName("GetQueueMetrics")
         .WithTags("System")
@@ -259,82 +209,11 @@ public static class SystemEndpoints
 
         app.MapGet("/stats", async (
             LibraryDbContext db,
-            IOptions<WorkerOptions> workerOptions,
+            DashboardTelemetryService telemetry,
             CancellationToken ct) =>
         {
-            var now = DateTime.UtcNow;
-            var maxOutboxRetries = workerOptions.Value.OutboxMaxRetries;
-
-            var bookStats = await db.Books
-                .AsNoTracking()
-                .GroupBy(_ => 1)
-                .OrderBy(g => g.Key)
-                .Select(g => new
-                {
-                    TotalBooks = g.Count(),
-                    TotalCopies = g.Sum(b => b.TotalCopies),
-                    AvailableCopies = g.Sum(b => b.AvailableCopies)
-                })
-                .FirstOrDefaultAsync(ct);
-
-            var totalUsers = await db.Users.AsNoTracking().CountAsync(ct);
-
-            var statusCounts = await db.Reservations
-                .AsNoTracking()
-                .GroupBy(r => r.Status)
-                .Select(g => new { Status = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(x => x.Status, x => x.Count, ct);
-
-            var overdueLoans = await db.Reservations
-                .AsNoTracking()
-                .CountAsync(r => r.Status == ReservationStatus.Borrowed && r.DueAtUtc != null && r.DueAtUtc < now, ct);
-
-            var outboxPending = await db.OutboxMessages
-                .AsNoTracking()
-                .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount < maxOutboxRetries, ct);
-
-            var outboxFailed = await db.OutboxMessages
-                .AsNoTracking()
-                .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount >= maxOutboxRetries, ct);
-
-            var totalBooks = bookStats?.TotalBooks ?? 0;
-            var totalCopies = bookStats?.TotalCopies ?? 0;
-            var availableCopies = bookStats?.AvailableCopies ?? 0;
-            var borrowedCopies = Math.Max(0, totalCopies - availableCopies);
-            var pending = statusCounts.GetValueOrDefault(ReservationStatus.Pending);
-            var reserved = statusCounts.GetValueOrDefault(ReservationStatus.Reserved);
-            var borrowed = statusCounts.GetValueOrDefault(ReservationStatus.Borrowed);
-            var returned = statusCounts.GetValueOrDefault(ReservationStatus.Returned);
-            var rejected = statusCounts.GetValueOrDefault(ReservationStatus.Rejected);
-
-            var processedTotal = reserved + borrowed + returned + rejected;
-            var approvalRatePercent = processedTotal == 0
-                ? 100.0
-                : Math.Round((reserved + borrowed + returned) * 100.0 / processedTotal, 1);
-
-            var inventoryUtilizationPercent = totalCopies == 0
-                ? 0.0
-                : Math.Round(borrowedCopies * 100.0 / totalCopies, 1);
-
-            return Results.Ok(new
-            {
-                totalBooks,
-                totalCopies,
-                availableCopies,
-                borrowedCopies,
-                totalUsers,
-                totalReservations = pending + reserved + borrowed + returned + rejected,
-                pendingReservations = pending,
-                reservedReservations = reserved,
-                borrowedReservations = borrowed,
-                returnedReservations = returned,
-                rejectedReservations = rejected,
-                overdueLoans,
-                outboxPending,
-                outboxFailed,
-                approvalRatePercent,
-                inventoryUtilizationPercent
-            });
+            var stats = await telemetry.GetStatsAsync(db, ct);
+            return Results.Ok(stats);
         })
         .WithName("GetStats")
         .WithTags("System")
@@ -344,10 +223,9 @@ public static class SystemEndpoints
             LibraryDbContext db,
             IMessagePublisher publisher,
             LibraryMetrics metrics,
-            IOptions<WorkerOptions> workerOptions,
+            DashboardTelemetryService telemetry,
             CancellationToken ct) =>
         {
-            var maxOutboxRetries = workerOptions.Value.OutboxMaxRetries;
             var dbConnected = false;
             var outboxPending = 0;
             var outboxFailed = 0;
@@ -357,12 +235,9 @@ public static class SystemEndpoints
                 dbConnected = await db.Database.CanConnectAsync(ct);
                 if (dbConnected)
                 {
-                    outboxPending = await db.OutboxMessages
-                        .AsNoTracking()
-                        .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount < maxOutboxRetries, ct);
-                    outboxFailed = await db.OutboxMessages
-                        .AsNoTracking()
-                        .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount >= maxOutboxRetries, ct);
+                    var outbox = await telemetry.GetOutboxSummaryAsync(db, ct);
+                    outboxPending = outbox.Pending;
+                    outboxFailed = outbox.Failed;
                 }
             }
             catch
@@ -381,21 +256,17 @@ public static class SystemEndpoints
         app.MapGet("/metrics/summary", async (
             LibraryDbContext db,
             LibraryMetrics metrics,
-            IOptions<WorkerOptions> workerOptions,
+            DashboardTelemetryService telemetry,
             CancellationToken ct) =>
         {
-            var maxOutboxRetries = workerOptions.Value.OutboxMaxRetries;
             var outboxPending = 0;
             var outboxFailed = 0;
 
             try
             {
-                outboxPending = await db.OutboxMessages
-                    .AsNoTracking()
-                    .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount < maxOutboxRetries, ct);
-                outboxFailed = await db.OutboxMessages
-                    .AsNoTracking()
-                    .CountAsync(o => o.ProcessedAtUtc == null && o.RetryCount >= maxOutboxRetries, ct);
+                var outbox = await telemetry.GetOutboxSummaryAsync(db, ct);
+                outboxPending = outbox.Pending;
+                outboxFailed = outbox.Failed;
             }
             catch
             {

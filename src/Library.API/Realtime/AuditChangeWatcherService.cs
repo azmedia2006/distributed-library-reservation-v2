@@ -24,7 +24,7 @@ public sealed class AuditChangeWatcherService(
         {
             try
             {
-                if (!_eventBus.HasSubscribers)
+                if (_eventBus.SubscriberCount == 0)
                 {
                     _cursorUtc = null;
                     await _eventBus.WaitForSignalAsync(TimeSpan.FromSeconds(5), stoppingToken);
@@ -74,6 +74,18 @@ public sealed class AuditChangeWatcherService(
             }
 
             _cursorUtc = recent.Count > 0 ? recent[0].CreatedAt : DateTime.UtcNow;
+            return;
+        }
+
+        // Fast index-only check (IX_AuditLogs_CreatedAt LIMIT 1) avoids loading full rows when idle.
+        var latestId = await db.AuditLogs
+            .AsNoTracking()
+            .OrderByDescending(a => a.CreatedAt)
+            .Select(a => a.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (latestId == Guid.Empty || _seenIds.Contains(latestId))
+        {
             return;
         }
 

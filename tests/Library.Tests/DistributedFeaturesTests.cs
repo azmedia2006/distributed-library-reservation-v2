@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -6,12 +7,15 @@ using System.Text.Json;
 using Library.API.Contracts;
 using Library.Domain;
 using Library.Infrastructure;
+using Library.Infrastructure.Options;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Library.Tests;
 
@@ -452,6 +456,64 @@ public sealed class DistributedFeaturesTests : IDisposable
             TryDelete($"{rlDbPath}-wal");
             TryDelete($"{rlDbPath}-shm");
         }
+    }
+
+    [Fact]
+    public async Task DashboardSnapshot_ReturnsCombinedPayloadAndSupportsCompression_WithoutCompressingSse()
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/dashboard/snapshot");
+        req.Headers.AcceptEncoding.ParseAdd("gzip");
+
+        var res = await _client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Contains("gzip", res.Content.Headers.ContentEncoding, StringComparer.OrdinalIgnoreCase);
+
+        await using var compressed = await res.Content.ReadAsStreamAsync();
+        await using var decompressed = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionMode.Decompress);
+        using var reader = new StreamReader(decompressed, Encoding.UTF8);
+        var json = await reader.ReadToEndAsync();
+        using var doc = JsonDocument.Parse(json);
+
+        Assert.Equal("Healthy", doc.RootElement.GetProperty("health").GetProperty("status").GetString());
+        Assert.True(doc.RootElement.GetProperty("stats").GetProperty("totalBooks").GetInt32() >= 5);
+        Assert.True(doc.RootElement.GetProperty("queues").GetProperty("connected").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("metrics").TryGetProperty("p95LatencyMs", out _));
+
+        // Verify SSE stays uncompressed even when client advertises Accept-Encoding: gzip.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var sseReq = new HttpRequestMessage(HttpMethod.Get, "/events/stream");
+        sseReq.Headers.AcceptEncoding.ParseAdd("gzip");
+        using var sseRes = await _client.SendAsync(sseReq, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        Assert.Equal(HttpStatusCode.OK, sseRes.StatusCode);
+        Assert.Empty(sseRes.Content.Headers.ContentEncoding);
+    }
+
+    [Fact]
+    public void RabbitMqPublisher_FastFailsWithinCooldownWindowWhenBrokerUnreachable()
+    {
+        var unreachableOptions = Options.Create(new RabbitMqOptions
+        {
+            Host = "127.0.0.1",
+            Port = 1,
+            ConnectionTimeoutSeconds = 1,
+            PublishConfirmTimeoutSeconds = 1
+        });
+
+        using var pub = new RabbitMqPublisher(unreachableOptions, NullLogger<RabbitMqPublisher>.Instance);
+
+        // First call triggers failure and enters 3s cooldown + 1.5s negative cache.
+        Assert.False(pub.CheckHealth());
+
+        // Subsequent calls within cooldown must fast-fail in memory without blocking on TCP.
+        var sw = Stopwatch.StartNew();
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.False(pub.CheckHealth());
+            Assert.False(pub.GetQueueMetrics().Connected);
+        }
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds < 200, $"Expected fast-fail cooldown (<200ms), actual: {sw.ElapsedMilliseconds}ms");
     }
 
     public void Dispose()
