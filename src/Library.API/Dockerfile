@@ -1,18 +1,15 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY ["src/Library.Domain/Library.Domain.csproj", "Library.Domain/"]
-COPY ["src/Library.Infrastructure/Library.Infrastructure.csproj", "Library.Infrastructure/"]
-COPY ["src/Library.API/Library.API.csproj", "Library.API/"]
+COPY ["src/Library.Domain/Library.Domain.csproj", "src/Library.Domain/"]
+COPY ["src/Library.Infrastructure/Library.Infrastructure.csproj", "src/Library.Infrastructure/"]
+COPY ["src/Library.API/Library.API.csproj", "src/Library.API/"]
+RUN dotnet restore "src/Library.API/Library.API.csproj"
 
-RUN dotnet restore "Library.API/Library.API.csproj"
-
-COPY src/Library.Domain/ Library.Domain/
-COPY src/Library.Infrastructure/ Library.Infrastructure/
-COPY src/Library.API/ Library.API/
-
-WORKDIR /src/Library.API
-RUN dotnet publish -c Release -o /app/publish
+COPY src/Library.Domain/ src/Library.Domain/
+COPY src/Library.Infrastructure/ src/Library.Infrastructure/
+COPY src/Library.API/ src/Library.API/
+RUN dotnet publish "src/Library.API/Library.API.csproj" -c Release -o /app/publish --no-restore /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app

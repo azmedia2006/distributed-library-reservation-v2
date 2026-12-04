@@ -1,9 +1,18 @@
 bin/
 obj/
+out/
 .vs/
 .vscode/
+.idea/
 *.user
 *.suo
 *.userosscache
 *.sln.docstates
 *.log
+
+# Local environment & native SQLite data
+.env
+.localdata/
+*.db
+*.db-shm
+*.db-wal

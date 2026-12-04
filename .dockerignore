@@ -1,0 +1,30 @@
+# Build outputs & caches (prevent Windows host bin/obj from polluting Linux containers)
+**/bin/
+**/obj/
+**/out/
+
+# Version control & IDE metadata
+.git/
+.gitignore
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local native runtime data & secrets
+.localdata/
+.env
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Documentation & host scripts (not needed inside service images)
+docs/
+*.md
+*.bat
+docker-compose*.yml
+tests/

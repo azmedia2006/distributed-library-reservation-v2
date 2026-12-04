@@ -1,16 +1,11 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY ["src/Library.Domain/Library.Domain.csproj", "Library.Domain/"]
-COPY ["src/Library.WebClient/Library.WebClient.csproj", "Library.WebClient/"]
+COPY ["src/Library.WebClient/Library.WebClient.csproj", "src/Library.WebClient/"]
+RUN dotnet restore "src/Library.WebClient/Library.WebClient.csproj"
 
-RUN dotnet restore "Library.WebClient/Library.WebClient.csproj"
-
-COPY src/Library.Domain/ Library.Domain/
-COPY src/Library.WebClient/ Library.WebClient/
-
-WORKDIR /src/Library.WebClient
-RUN dotnet publish -c Release -o /app/publish
+COPY src/Library.WebClient/ src/Library.WebClient/
+RUN dotnet publish "src/Library.WebClient/Library.WebClient.csproj" -c Release -o /app/publish --no-restore /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app

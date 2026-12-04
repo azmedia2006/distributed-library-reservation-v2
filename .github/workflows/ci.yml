@@ -1,0 +1,38 @@
+name: Enterprise CI (.NET 10 & Docker Compose)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Test (.NET 10) & Validate Compose
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore NuGet dependencies
+        run: dotnet restore LibraryDistributedSystem.slnx
+
+      - name: Build solution (Treat Warnings as Errors)
+        run: dotnet build LibraryDistributedSystem.slnx --no-restore --configuration Release /warnaserror
+
+      - name: Run xUnit Unit, Concurrency & Integration Tests
+        run: dotnet test LibraryDistributedSystem.slnx --no-build --configuration Release --verbosity normal
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
