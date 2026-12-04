@@ -3,338 +3,780 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Thư viện Đại học — Hệ thống Đặt mượn Sách Phân tán</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <title>Thư viện Phân tán — Đề tài 20 (.NET 10)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e40af'/%3E%3Cpath d='M7 9h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H7zM25 9h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
+  <div class="app-shell" id="appShell">
 
-  <!-- Thanh điều hướng chính -->
-  <header class="site-header">
-    <div class="header-inner">
-      <div class="header-left">
-        <a href="#" class="logo-link" onclick="app.switchTab('catalog'); return false;">
-          <div class="logo-icon">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Thanh điều hướng bên trái -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <a href="#" class="brand-mark" data-nav="dashboard">
+          <div class="brand-logo">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
               <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
             </svg>
           </div>
-          <span class="logo-text">Thư viện Đại học</span>
+          <div class="brand-info">
+            <div class="brand-name">Thư viện Phân tán</div>
+            <div class="brand-sub">Đề tài 20 · Đặt mượn sách (.NET 10)</div>
+          </div>
         </a>
-
-        <nav class="main-nav">
-          <button class="nav-tab active" id="tab-catalog" onclick="app.switchTab('catalog')">
-            Danh mục sách
-            <span class="tab-badge num" id="badgeBooks">0</span>
-          </button>
-          <button class="nav-tab" id="tab-manage" onclick="app.switchTab('manage')">
-            Quản lý mượn trả
-            <span class="tab-badge num" id="badgeOrders">0</span>
-          </button>
-          <button class="nav-tab" id="tab-queues" onclick="app.switchTab('queues')">
-            Hàng đợi &amp; Nhật ký
-            <span class="tab-badge num" id="badgeDlq" title="Số gói tin trong Dead Letter Queue">0</span>
-          </button>
-          <button class="nav-tab" id="tab-members" onclick="app.switchTab('members')">
-            Bạn đọc
-            <span class="tab-badge num" id="badgeMembers">0</span>
-          </button>
-          <button class="nav-tab" id="tab-lookup" onclick="app.switchTab('lookup')">
-            Tra cứu mã phiếu
-          </button>
-        </nav>
+        <button class="icon-btn-dark" id="sidebarToggleBtn" title="Thu gọn thanh điều hướng">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
       </div>
 
-      <div class="header-right">
-        <div class="reader-picker" title="Bạn đọc đang thao tác đặt sách">
-          <div class="reader-avatar" id="currentAvatar">BD</div>
-          <select id="readerSelect" class="reader-select" onchange="app.onReaderChange()">
-            <option value="">Đang tải...</option>
-          </select>
+      <nav class="sidebar-nav">
+        <div>
+          <div class="nav-group-label">Nghiệp vụ</div>
+          <div class="nav-items">
+            <button class="nav-item active" id="nav-dashboard" data-nav="dashboard">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+              <span class="nav-label">Tổng quan</span>
+            </button>
+            <button class="nav-item" id="nav-catalog" data-nav="catalog">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span class="nav-label">Danh mục sách</span>
+              <span class="nav-badge num" id="badgeBooks">0</span>
+            </button>
+            <button class="nav-item" id="nav-manage" data-nav="manage">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span class="nav-label">Phiếu đặt mượn</span>
+              <span class="nav-badge num" id="badgeOrders">0</span>
+            </button>
+            <button class="nav-item" id="nav-members" data-nav="members">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span class="nav-label">Bạn đọc</span>
+              <span class="nav-badge num" id="badgeMembers">0</span>
+            </button>
+          </div>
         </div>
 
-        <button class="staff-pill" id="staffBtn" onclick="app.handleStaffClick()" title="Xác thực quyền Thủ thư trực quầy">
-          Thủ thư: Đăng nhập
-        </button>
+        <div>
+          <div class="nav-group-label">Hệ thống phân tán</div>
+          <div class="nav-items">
+            <button class="nav-item" id="nav-queues" data-nav="queues">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span class="nav-label">Hàng đợi &amp; Outbox</span>
+              <span class="nav-badge num" id="badgeDlq" title="Số tin nhắn trong Dead Letter Queue">0</span>
+            </button>
+            <button class="nav-item" id="nav-audit" data-nav="audit">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              <span class="nav-label">Nhật ký xử lý</span>
+            </button>
+            <button class="nav-item" id="nav-labs" data-nav="labs">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/></svg>
+              <span class="nav-label">Kiểm thử kịch bản</span>
+            </button>
+            <button class="nav-item" id="nav-lookup" data-nav="lookup">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span class="nav-label">Tra cứu phiếu</span>
+            </button>
+          </div>
+        </div>
+      </nav>
 
-        <button class="btn btn-dark btn-sm" onclick="app.openSheet('bookSheet')">+ Thêm sách</button>
+      <div class="sidebar-footer">
+        <div class="reader-box" title="Bạn đọc đang thao tác đặt mượn">
+          <div class="reader-box-label">Bạn đọc đang chọn</div>
+          <div class="reader-box-row">
+            <div class="reader-avatar" id="currentAvatar">BD</div>
+            <select id="readerSelect" class="reader-select" aria-label="Chọn bạn đọc">
+              <option value="">Đang tải...</option>
+            </select>
+          </div>
+        </div>
       </div>
-    </div>
-  </header>
+    </aside>
 
-  <!-- Thanh tóm tắt số liệu & kết nối -->
-  <div class="status-subbar">
-    <div class="subbar-inner">
-      <div class="summary-metrics num">
-        <span class="summary-item"><strong id="sumBooks">0</strong> đầu sách (<span id="sumTotalCopies">0</span> quyển)</span>
-        <span class="summary-divider"></span>
-        <span class="summary-item">Khả dụng: <strong id="sumAvail">0</strong> quyển</span>
-        <span class="summary-divider"></span>
-        <span class="summary-item">Đang giữ &amp; mượn: <strong id="sumActive">0</strong> phiếu</span>
-        <span class="summary-divider"></span>
-        <span class="summary-item" id="sumQueueWrap">Chờ duyệt: <strong id="sumPending">0</strong></span>
-      </div>
+    <!-- Nội dung chính -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" id="mobileMenuBtn" title="Mở menu">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="breadcrumb">
+            <span class="breadcrumb-group" id="bcGroup">Nghiệp vụ</span>
+            <span class="breadcrumb-sep">/</span>
+            <span class="breadcrumb-page" id="bcPage">Tổng quan</span>
+          </div>
+          <button class="cmd-trigger" id="cmdOpenBtn" title="Tìm nhanh sách, phiếu hoặc lệnh (Ctrl+K)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span class="cmd-hint">Tìm nhanh...</span>
+            <span class="kbd">Ctrl K</span>
+          </button>
+        </div>
 
-      <div class="infra-status">
-        <span id="statusDb"><span class="conn-dot"></span>PostgreSQL</span>
-        <span id="statusMq"><span class="conn-dot"></span>RabbitMQ</span>
-        <button class="text-action" onclick="app.refreshAll()">Làm mới</button>
-      </div>
+        <div class="topbar-right">
+          <span class="status-pill warn" id="sseBadge" title="Luồng cập nhật trực tiếp Server-Sent Events (/api/events/stream)">
+            <span class="pulse-dot"></span>
+            <span id="sseBadgeText">Nối SSE...</span>
+          </span>
+          <span class="status-pill health-hide-sm" id="pillDb"><span class="pulse-dot"></span>CSDL</span>
+          <span class="status-pill health-hide-sm" id="pillMq"><span class="pulse-dot"></span>RabbitMQ</span>
+          <span class="status-pill health-hide-md num" id="pillLatency" title="Độ trễ phản hồi API">API — ms</span>
+
+          <button class="icon-btn" id="refreshBtn" title="Làm mới dữ liệu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+          <button class="icon-btn" id="themeToggleBtn" title="Chuyển chế độ Sáng / Tối">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="themeIcon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button class="staff-pill" id="staffBtn" title="Đăng nhập quyền Thủ thư trực quầy">
+            Đăng nhập thủ thư
+          </button>
+        </div>
+      </header>
+
+      <main class="content-body">
+
+        <!-- 1. TỔNG QUAN -->
+        <section class="view-pane active" id="pane-dashboard">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Tổng quan hệ thống</h1>
+              <p class="view-sub">Theo dõi kho sách, trạng thái phiếu đặt mượn, hàng đợi RabbitMQ, Outbox và hiệu năng dịch vụ API.</p>
+            </div>
+            <div class="action-row">
+              <button class="btn btn-outline" data-action="export-reservations">Xuất Excel (.csv)</button>
+              <button class="btn btn-outline" data-nav="labs">Kiểm thử kịch bản</button>
+              <button class="btn btn-primary" data-nav="catalog">+ Đặt mượn sách</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid num">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Số bản sách khả dụng</span>
+                <div class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
+              </div>
+              <div class="kpi-value" id="kpiBooks">0 / 0</div>
+              <div class="progress-track"><div class="progress-fill" id="kpiUtilBar" style="width:0%"></div></div>
+              <div class="kpi-meta">
+                <span id="kpiBooksSub">0 đầu sách</span>
+                <strong id="kpiUtilPct">0% đang mượn/giữ</strong>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Phiếu đặt mượn &amp; Tỷ lệ duyệt</span>
+                <div class="kpi-icon emerald"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+              </div>
+              <div class="kpi-value" id="kpiOrders">0</div>
+              <div class="progress-track"><div class="progress-fill emerald" id="kpiApprovalBar" style="width:0%"></div></div>
+              <div class="kpi-meta">
+                <span id="kpiApprovalPct">Tỷ lệ duyệt: 0%</span>
+                <span id="kpiOverdue">Quá hạn trả: 0</span>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Hàng đợi RabbitMQ &amp; Outbox</span>
+                <div class="kpi-icon amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+              </div>
+              <div class="kpi-value" id="kpiBacklog">0</div>
+              <div class="progress-track"><div class="progress-fill amber" id="kpiBacklogBar" style="width:0%"></div></div>
+              <div class="kpi-meta">
+                <span id="kpiOutboxMeta">Outbox: 0 chờ · 0 lỗi</span>
+                <span id="kpiDlqMeta">DLQ: 0</span>
+              </div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Độ trễ API &amp; Chống gửi trùng</span>
+                <div class="kpi-icon indigo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+              </div>
+              <div class="kpi-value" id="kpiLatency">0 ms</div>
+              <div class="kpi-meta">
+                <span id="kpiP95">Độ trễ P95: 0 ms</span>
+                <span id="kpiReqs">0 req · 0 chặn trùng</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <div>
+                <h2 class="surface-title">Sơ đồ luồng xử lý phân tán (cập nhật trực tiếp)</h2>
+                <p class="surface-sub">Dữ liệu lấy từ <code>/api/health</code>, <code>/api/queues</code> và <code>/api/metrics/summary</code>. Nhấp vào thành phần để mở trang tương ứng.</p>
+              </div>
+              <span class="chip" id="archUptime">Thời gian chạy: —</span>
+            </div>
+            <div class="arch-wrap">
+              <svg class="arch-svg" viewBox="0 0 1200 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ luồng xử lý phân tán trực tiếp">
+                <defs>
+                  <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 9 5 L 0 9 z" style="fill:var(--text-muted);"/>
+                  </marker>
+                  <marker id="arrAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 9 5 L 0 9 z" style="fill:var(--accent);"/>
+                  </marker>
+                  <marker id="arrWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 9 5 L 0 9 z" style="fill:var(--rose);"/>
+                  </marker>
+                </defs>
+
+                <!-- Kết nối giữa các thành phần -->
+                <line x1="172" y1="140" x2="212" y2="140" style="stroke:var(--accent);" stroke-width="1.8" marker-end="url(#arrAccent)"/>
+                <line x1="400" y1="114" x2="496" y2="75" style="stroke:var(--text-muted);" stroke-width="1.6" marker-end="url(#arr)"/>
+                <line x1="400" y1="166" x2="496" y2="207" style="stroke:var(--text-muted);" stroke-width="1.6" marker-end="url(#arr)"/>
+                <line x1="690" y1="75" x2="792" y2="114" style="stroke:var(--text-muted);" stroke-width="1.6" marker-end="url(#arr)"/>
+                <line x1="796" y1="166" x2="694" y2="207" style="stroke:var(--text-muted);" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+                <line x1="980" y1="140" x2="1026" y2="140" style="stroke:var(--rose);" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrWarn)"/>
+
+                <!-- Nhãn bước luồng (có halo nền rõ nét trên cả Light & Dark mode) -->
+                <text class="arch-edge-label" x="450" y="96" text-anchor="middle">2. Publish</text>
+                <text class="arch-edge-label" x="450" y="191" text-anchor="middle">1. Outbox</text>
+                <text class="arch-edge-label" x="743" y="96" text-anchor="middle">3. Consume</text>
+                <text class="arch-edge-label" x="743" y="191" text-anchor="middle">4. Duyệt kho</text>
+                <text class="arch-edge-label arch-edge-warn" x="1005" y="128" text-anchor="middle">Lỗi</text>
+
+                <!-- 1. Client & SSE -->
+                <g class="arch-node" data-nav="catalog" transform="translate(14, 86)">
+                  <rect width="158" height="108" rx="10" style="fill:var(--bg-subtle);stroke:var(--accent);" stroke-width="1.5"/>
+                  <text x="14" y="25" font-size="10" font-weight="700" style="fill:var(--accent);">CLIENT &amp; SSE</text>
+                  <text x="14" y="48" font-size="13.5" font-weight="700" style="fill:var(--text-primary);">Web &amp; Console</text>
+                  <text x="14" y="72" font-size="11" style="fill:var(--text-secondary);" id="svgSseText">SSE: 0 kết nối</text>
+                  <text x="14" y="91" font-size="10.5" style="fill:var(--text-muted);">Idempotency-Key</text>
+                </g>
+
+                <!-- 2. Library.API -->
+                <g class="arch-node" data-nav="queues" transform="translate(216, 86)">
+                  <rect id="svgApiRect" width="184" height="108" rx="10" style="fill:var(--bg-subtle);" stroke="#059669" stroke-width="1.5"/>
+                  <text x="14" y="25" font-size="10" font-weight="700" fill="#059669" id="svgApiBadge">MINIMAL API</text>
+                  <text x="14" y="48" font-size="13.5" font-weight="700" style="fill:var(--text-primary);">Library.API</text>
+                  <text x="14" y="72" font-size="11" style="fill:var(--text-secondary);" id="svgApiLatency">TB: 0 ms · P95: 0 ms</text>
+                  <text x="14" y="91" font-size="10.5" style="fill:var(--text-muted);" id="svgApiReqs">0 req · Rate Limit</text>
+                </g>
+
+                <!-- 3. RabbitMQ -->
+                <g class="arch-node" data-nav="queues" transform="translate(500, 24)">
+                  <rect id="svgMqRect" width="190" height="102" rx="10" style="fill:var(--bg-subtle);" stroke="#d97706" stroke-width="1.5"/>
+                  <text x="14" y="24" font-size="10" font-weight="700" fill="#d97706" id="svgMqBadge">MESSAGE BROKER</text>
+                  <text x="14" y="46" font-size="13.5" font-weight="700" style="fill:var(--text-primary);">RabbitMQ</text>
+                  <text x="14" y="69" font-size="11" style="fill:var(--text-secondary);" id="svgMqMain">Hàng đợi: 0 chờ</text>
+                  <text x="14" y="88" font-size="10.5" style="fill:var(--text-muted);" id="svgMqDlq">DLQ: 0 · Confirms</text>
+                </g>
+
+                <!-- 4. CSDL & Outbox -->
+                <g class="arch-node" data-nav="queues" transform="translate(500, 156)">
+                  <rect id="svgDbRect" width="190" height="102" rx="10" style="fill:var(--bg-subtle);" stroke="#059669" stroke-width="1.5"/>
+                  <text x="14" y="24" font-size="10" font-weight="700" fill="#059669" id="svgDbBadge">CSDL &amp; OUTBOX</text>
+                  <text x="14" y="46" font-size="13.5" font-weight="700" style="fill:var(--text-primary);" id="svgDbProvider">PostgreSQL 16</text>
+                  <text x="14" y="69" font-size="11" style="fill:var(--text-secondary);" id="svgOutboxText">Outbox: 0 chờ</text>
+                  <text x="14" y="88" font-size="10.5" style="fill:var(--text-muted);">5 bảng · Atomic SQL</text>
+                </g>
+
+                <!-- 5. Library.Worker -->
+                <g class="arch-node" data-nav="audit" transform="translate(796, 86)">
+                  <rect id="svgWorkerRect" width="184" height="108" rx="10" style="fill:var(--bg-subtle);" stroke="#059669" stroke-width="1.5"/>
+                  <text x="14" y="25" font-size="10" font-weight="700" fill="#059669">WORKER SERVICE</text>
+                  <text x="14" y="48" font-size="13.5" font-weight="700" style="fill:var(--text-primary);">Library.Worker</text>
+                  <text x="14" y="72" font-size="11" style="fill:var(--text-secondary);" id="svgWorkerConsumers">Consumers: 0</text>
+                  <text x="14" y="91" font-size="10.5" style="fill:var(--text-muted);">Outbox + Quét hết hạn</text>
+                </g>
+
+                <!-- 6. Retry & DLQ -->
+                <g class="arch-node" data-nav="labs" transform="translate(1030, 86)">
+                  <rect id="svgDlqRect" width="156" height="108" rx="10" style="fill:var(--bg-subtle);" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="4 3"/>
+                  <text x="14" y="25" font-size="10" font-weight="700" fill="#dc2626">XỬ LÝ LỖI</text>
+                  <text x="14" y="48" font-size="13.5" font-weight="700" style="fill:var(--text-primary);">Retry x3 &amp; DLQ</text>
+                  <text x="14" y="72" font-size="11" style="fill:var(--text-secondary);" id="svgDlqCount">DLQ: 0 gói tin</text>
+                  <text x="14" y="91" font-size="10.5" style="fill:var(--text-muted);">Phát lại DLQ qua API</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div class="dash-lower">
+            <div class="surface">
+              <div class="surface-header">
+                <div>
+                  <h2 class="surface-title">Phân bổ 5 trạng thái phiếu đặt mượn</h2>
+                  <p class="surface-sub">Pending, Reserved, Borrowed, Returned và Rejected theo yêu cầu Đề tài 20.</p>
+                </div>
+                <button class="text-action" data-nav="manage">Xem tất cả phiếu &rarr;</button>
+              </div>
+              <div class="surface-pad">
+                <div class="dist-bar" id="statusDistBar"></div>
+                <div class="dist-legend num" id="statusDistLegend"></div>
+              </div>
+            </div>
+
+            <div class="surface">
+              <div class="surface-header">
+                <div>
+                  <h2 class="surface-title">Hoạt động gần đây</h2>
+                  <p class="surface-sub">Tự động cập nhật khi có sự kiện mới từ API hoặc Worker.</p>
+                </div>
+                <button class="text-action" data-nav="audit">Xem nhật ký &rarr;</button>
+              </div>
+              <div class="activity-list" id="recentActivityList">
+                <div class="empty-box">Đang tải hoạt động gần đây...</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. DANH MỤC SÁCH & ĐẶT MƯỢN -->
+        <section class="view-pane" id="pane-catalog">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Danh mục sách &amp; Đặt mượn</h1>
+              <p class="view-sub">Mỗi yêu cầu đặt mượn gắn <code>Idempotency-Key</code> và <code>X-Correlation-ID</code>, lưu Outbox và đẩy vào RabbitMQ xử lý bất đồng bộ.</p>
+            </div>
+            <div class="action-row">
+              <button class="btn btn-dark" data-action="open-book-sheet">+ Thêm đầu sách</button>
+            </div>
+          </div>
+
+          <!-- Thanh chọn bạn đọc hiện hành -->
+          <div class="reader-toolbar">
+            <div class="reader-toolbar-left">
+              <div class="reader-avatar reader-avatar-lg" id="catalogReaderAvatar">BD</div>
+              <label class="reader-toolbar-label" for="catalogReaderSelect">Đang đặt mượn cho:</label>
+              <select id="catalogReaderSelect" class="catalog-reader-select" aria-label="Chọn bạn đọc đặt mượn">
+                <option value="">Đang tải bạn đọc...</option>
+              </select>
+              <span class="reader-toolbar-meta" id="catalogReaderMeta"></span>
+            </div>
+            <div class="reader-toolbar-right">
+              <button type="button" class="btn btn-outline btn-sm" id="btnFocusReaderLoans" data-action="focus-reader-loans" title="Gọi GET /users/{userId}/reservations cho bạn đọc đang chọn">
+                Xem sách của bạn đọc này
+                <span class="count-chip num" id="catalogReaderLoanCount">0</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Theo dõi luồng xử lý bất đồng bộ 4 bước -->
+          <div class="surface pipeline-tracker is-collapsed" id="pipelineTracker">
+            <div class="pipeline-header">
+              <div class="pipeline-head-left">
+                <span class="pipeline-dot" id="ptDot"></span>
+                <div class="pipeline-head-text">
+                  <div class="pipeline-title-row">
+                    <span class="pipeline-title">Luồng đặt mượn bất đồng bộ (4 bước)</span>
+                    <span class="badge badge-Returned" id="ptStatusBadge">Sẵn sàng</span>
+                  </div>
+                  <div class="pipeline-meta" id="ptMeta">
+                    Nhấn <strong>"Đặt mượn"</strong> ở bất kỳ đầu sách nào để theo dõi trực tiếp qua API → RabbitMQ → Worker.
+                  </div>
+                </div>
+              </div>
+              <div class="pipeline-head-right">
+                <button type="button" class="chip" id="ptTraceChip" style="display:none;" data-copy-value="" data-copy-label="Correlation ID">Trace: —</button>
+                <button type="button" class="btn btn-outline btn-sm" id="ptInspectBtn" style="display:none;" data-action="tracker-inspect">Xem chi tiết phiếu</button>
+                <button type="button" class="btn btn-quiet btn-sm" id="ptToggleBtn" data-action="toggle-tracker">Mở rộng</button>
+              </div>
+            </div>
+
+            <div class="pipeline-body" id="ptBody">
+              <div class="pipeline-steps">
+                <div class="p-step" id="ptStep1">
+                  <div class="p-step-head">
+                    <span class="p-step-num" id="ptStep1Num">1</span>
+                    <span class="p-step-title">Gửi Library API (Pending)</span>
+                  </div>
+                  <div class="p-step-meta" id="ptStep1Meta">Chờ gửi POST /reservations</div>
+                </div>
+
+                <div class="p-step-arrow" aria-hidden="true">&rarr;</div>
+
+                <div class="p-step" id="ptStep2">
+                  <div class="p-step-head">
+                    <span class="p-step-num" id="ptStep2Num">2</span>
+                    <span class="p-step-title">Đưa vào RabbitMQ</span>
+                  </div>
+                  <div class="p-step-meta" id="ptStep2Meta">Outbox + Publisher Confirms</div>
+                </div>
+
+                <div class="p-step-arrow" aria-hidden="true">&rarr;</div>
+
+                <div class="p-step" id="ptStep3">
+                  <div class="p-step-head">
+                    <span class="p-step-num" id="ptStep3Num">3</span>
+                    <span class="p-step-title">Worker kiểm tra kho</span>
+                  </div>
+                  <div class="p-step-meta" id="ptStep3Meta">Atomic SQL chống âm kho</div>
+                </div>
+
+                <div class="p-step-arrow" aria-hidden="true">&rarr;</div>
+
+                <div class="p-step" id="ptStep4">
+                  <div class="p-step-head">
+                    <span class="p-step-num" id="ptStep4Num">4</span>
+                    <span class="p-step-title">Kết quả (Reserved / Rejected)</span>
+                  </div>
+                  <div class="p-step-meta" id="ptStep4Meta">Cập nhật trực tiếp qua SSE</div>
+                </div>
+              </div>
+              <div class="pipeline-footer" id="ptFooter" style="display:none;"></div>
+            </div>
+          </div>
+
+          <div class="library-grid">
+            <div class="surface">
+              <div class="surface-header">
+                <div>
+                  <h2 class="surface-title">Kho sách thư viện</h2>
+                  <p class="surface-sub">Chọn sách cần đặt mượn hoặc xem chi tiết tồn kho và điều chỉnh số bản lưu kho.</p>
+                </div>
+                <div class="pill-switch">
+                  <button class="pill-option active" id="filterBookAll" data-book-avail="false">Tất cả</button>
+                  <button class="pill-option" id="filterBookAvail" data-book-avail="true">Còn khả dụng</button>
+                </div>
+              </div>
+              <div class="filter-bar">
+                <div class="search-field">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input type="text" id="bookSearch" class="text-input" placeholder="Tìm theo nhan đề sách, tác giả hoặc mã ISBN...">
+                </div>
+              </div>
+              <div class="book-grid" id="bookCatalog"><div class="empty-box">Đang tải danh mục sách...</div></div>
+            </div>
+
+            <div class="surface" id="userLoansSurface">
+              <div class="surface-header">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h2 class="surface-title">Sách đã đặt &amp; đang mượn</h2>
+                    <span class="count-chip num" id="userLoanCountBadge">0</span>
+                  </div>
+                  <p class="surface-sub" id="readerSubLabel">Đang tải thông tin bạn đọc...</p>
+                </div>
+                <code class="endpoint-tag">GET /users/{id}/reservations</code>
+              </div>
+              <div class="filter-bar" style="padding:10px 14px;">
+                <div class="pill-switch pill-switch-full" id="userLoanSwitch">
+                  <button class="pill-option active" data-loan-mode="all">Tất cả</button>
+                  <button class="pill-option" data-loan-mode="active">Hoạt động</button>
+                  <button class="pill-option" data-loan-mode="Reserved">Đã giữ</button>
+                  <button class="pill-option" data-loan-mode="Borrowed">Đang mượn</button>
+                </div>
+              </div>
+              <div class="loan-list" id="userLoanList">
+                <div class="empty-box">Chưa có phiếu đặt mượn nào.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. PHIẾU ĐẶT MƯỢN -->
+        <section class="view-pane" id="pane-manage">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Quản lý phiếu đặt mượn</h1>
+              <p class="view-sub">Theo dõi hạn giữ sách (48 giờ), hạn trả sách (14 ngày), cập nhật trạng thái quầy và xuất file Excel (.csv).</p>
+            </div>
+            <div class="action-row">
+              <button class="btn btn-outline" data-action="export-reservations">Xuất Excel (.csv)</button>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <div>
+                <h2 class="surface-title">Danh sách phiếu đặt mượn</h2>
+                <p class="surface-sub">Nhấp vào một dòng để mở ngăn chi tiết, tiến trình xử lý và nhật ký riêng của phiếu.</p>
+              </div>
+              <div class="pill-switch" id="manageStatusSwitch">
+                <button class="pill-option active" data-manage-status="">Tất cả</button>
+                <button class="pill-option" data-manage-status="Pending">Pending</button>
+                <button class="pill-option" data-manage-status="Reserved">Reserved</button>
+                <button class="pill-option" data-manage-status="Borrowed">Borrowed</button>
+                <button class="pill-option" data-manage-status="Returned">Returned</button>
+                <button class="pill-option" data-manage-status="Rejected">Rejected</button>
+              </div>
+            </div>
+
+            <div class="filter-bar">
+              <div class="search-field">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="text" id="manageSearch" class="text-input" placeholder="Lọc theo họ tên bạn đọc, tên sách hoặc mã Correlation ID...">
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Mã phiếu / Trace</th>
+                    <th>Bạn đọc</th>
+                    <th>Nhan đề sách</th>
+                    <th>Trạng thái</th>
+                    <th>Hạn giữ / Hạn trả</th>
+                    <th>Thời gian gửi</th>
+                    <th style="text-align:right;">Thao tác quầy</th>
+                  </tr>
+                </thead>
+                <tbody id="manageTableBody">
+                  <tr><td colspan="7" class="empty-box">Đang tải dữ liệu...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. BẠN ĐỌC -->
+        <section class="view-pane" id="pane-members">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Danh sách bạn đọc</h1>
+              <p class="view-sub">Đăng ký thẻ bạn đọc mới, chọn tài khoản thao tác đặt mượn và xem sách đang đặt/mượn của từng bạn đọc.</p>
+            </div>
+            <div class="action-row">
+              <button class="btn btn-dark" data-action="open-member-sheet">+ Đăng ký bạn đọc</button>
+            </div>
+          </div>
+          <div class="surface">
+            <div class="member-grid" id="memberGrid"></div>
+          </div>
+        </section>
+
+        <!-- 5. HÀNG ĐỢI & OUTBOX -->
+        <section class="view-pane" id="pane-queues">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Hàng đợi RabbitMQ, Outbox &amp; Metrics</h1>
+              <p class="view-sub">Theo dõi số bản tin trên hàng đợi chính, Dead Letter Queue, bảng OutboxMessages và dữ liệu <code>/metrics</code> (Prometheus).</p>
+            </div>
+            <div class="action-row">
+              <button class="btn btn-outline" data-action="load-prometheus">Tải /metrics</button>
+              <button class="btn btn-primary" data-nav="labs">Kiểm thử kịch bản</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid num">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label" id="qMainLabel">Hàng đợi chính</span>
+                <div class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+              </div>
+              <div class="kpi-value" id="qMainCount">0</div>
+              <div class="kpi-sub-code mono" id="qMainQueueName">library.reservations.queue</div>
+              <div class="kpi-meta"><span id="qConsumerCount">Worker consumers: 0</span></div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label" id="qDlqLabel">Dead Letter Queue</span>
+                <div class="kpi-icon rose"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+              </div>
+              <div class="kpi-value" id="qDlqCount">0</div>
+              <div class="kpi-sub-code mono" id="qDlqQueueName">library.reservations.dlq</div>
+              <div class="kpi-meta"><span id="qDlqSub">Cô lập gói tin lỗi / vượt 3 lần retry</span></div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Bảng OutboxMessages</span>
+                <div class="kpi-icon amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div>
+              </div>
+              <div class="kpi-value" id="qOutboxPending">0</div>
+              <div class="kpi-sub-code mono">Transactional Outbox Pattern</div>
+              <div class="kpi-meta"><span id="qOutboxSub">Đã gửi 24h: 0 · Lỗi: 0</span></div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Publisher Confirms</span>
+                <div class="kpi-icon emerald"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+              </div>
+              <div class="kpi-value" id="qPubOk">0</div>
+              <div class="kpi-sub-code mono">Ack Broker + Idempotency</div>
+              <div class="kpi-meta"><span id="qPubSub">Lỗi gửi: 0 · Chặn trùng: 0</span></div>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <div>
+                <h2 class="surface-title">Dữ liệu Metrics định dạng Prometheus (<code>GET /api/metrics</code>)</h2>
+                <p class="surface-sub">Xuất bộ đếm yêu cầu, lỗi, độ trễ trung bình/P95, Outbox và kết nối SSE theo chuẩn text/plain 0.0.4.</p>
+              </div>
+              <button class="btn btn-outline btn-sm" data-action="load-prometheus">Làm mới Metrics</button>
+            </div>
+            <pre class="metrics-pre" id="prometheusBox">Nhấn "Tải /metrics" để xem dữ liệu bộ đếm hiện tại...</pre>
+          </div>
+        </section>
+
+        <!-- 6. NHẬT KÝ XỬ LÝ -->
+        <section class="view-pane" id="pane-audit">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Nhật ký xử lý xuyên dịch vụ</h1>
+              <p class="view-sub">Ghi nhận các sự kiện từ Library.API và Library.Worker gắn kèm mã Correlation ID.</p>
+            </div>
+            <div class="action-row">
+              <button class="btn btn-outline" data-action="export-audit">Xuất Excel (.csv)</button>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="filter-bar">
+              <div class="search-field">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="text" id="auditSearch" class="text-input" placeholder="Tìm theo Correlation ID, loại sự kiện hoặc nội dung...">
+              </div>
+              <div class="pill-switch" id="auditServiceSwitch">
+                <button class="pill-option active" data-audit-svc="">Mọi thành phần</button>
+                <button class="pill-option" data-audit-svc="Library.API">Library.API</button>
+                <button class="pill-option" data-audit-svc="Library.Worker">Library.Worker</button>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Thời điểm</th>
+                    <th>Thành phần</th>
+                    <th>Sự kiện</th>
+                    <th>Correlation ID</th>
+                    <th>Nội dung chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                  <tr><td colspan="5" class="empty-box">Đang tải nhật ký xử lý...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. KIỂM THỬ KỊCH BẢN PHÂN TÁN -->
+        <section class="view-pane" id="pane-labs">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Kiểm thử kịch bản hệ thống phân tán</h1>
+              <p class="view-sub">Chạy thử trực tiếp các cơ chế tranh chấp tồn kho, chống gửi trùng (Idempotency-Key), xử lý lặp tin nhắn và Dead Letter Queue.</p>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="lab-grid">
+              <div class="lab-card">
+                <div>
+                  <div class="lab-card-head">
+                    <span class="lab-tag">Kịch bản 1 · Tranh chấp</span>
+                    <span class="perm-pill">Công khai</span>
+                  </div>
+                  <div class="lab-title">Kiểm thử tranh chấp 1 bản sách (5 request)</div>
+                  <p class="lab-desc">Gửi đồng thời 5 yêu cầu đặt mượn vào đầu sách còn ít bản nhất để kiểm chứng cập nhật nguyên tử (Atomic SQL) không làm âm số bản khả dụng.</p>
+                </div>
+                <button class="btn btn-primary btn-sm" data-action="lab-burst">Gửi song song 5 yêu cầu</button>
+              </div>
+
+              <div class="lab-card featured">
+                <div>
+                  <div class="lab-card-head">
+                    <span class="lab-tag">Kịch bản 2 · Idempotency-Key</span>
+                    <span class="perm-pill">Công khai</span>
+                  </div>
+                  <div class="lab-title">Chặn gửi trùng (Idempotency-Key)</div>
+                  <p class="lab-desc">Gửi 2 request <code>POST /reservations</code> giống nhau cùng một <code>Idempotency-Key</code>: lần 1 trả <code>202</code>, lần 2 trả <code>200</code> (<code>Idempotency-Replayed: true</code>) và không tạo đơn trùng.</p>
+                </div>
+                <button class="btn btn-primary btn-sm" data-action="lab-idempotency-key">Gửi trùng cùng khóa (2 lần)</button>
+              </div>
+
+              <div class="lab-card">
+                <div>
+                  <div class="lab-card-head">
+                    <span class="lab-tag">Kịch bản 3 · Idempotent Consumer</span>
+                    <span class="perm-pill auth">Cần Thủ thư</span>
+                  </div>
+                  <div class="lab-title">Kiểm thử xử lý lặp tin nhắn AMQP</div>
+                  <p class="lab-desc">Phát lại bản tin của một phiếu đã duyệt vào RabbitMQ để kiểm tra Worker bỏ qua an toàn (<code>IdempotentSkipped</code>) và không trừ kho lần hai.</p>
+                </div>
+                <button class="btn btn-outline btn-sm" data-action="lab-idempotent-consumer">Phát lặp bản tin đã duyệt</button>
+              </div>
+
+              <div class="lab-card">
+                <div>
+                  <div class="lab-card-head">
+                    <span class="lab-tag">Kịch bản 4 · Dead Letter Queue</span>
+                    <span class="perm-pill auth">Cần Thủ thư</span>
+                  </div>
+                  <div class="lab-title">Giả lập lỗi vào DLQ</div>
+                  <p class="lab-desc">Gửi gói tin JSON sai định dạng vào Exchange để Worker gọi <code>BasicReject(requeue: false)</code> chuyển sang <code id="labDlqName">library.reservations.dlq</code>.</p>
+                </div>
+                <button class="btn btn-danger-quiet btn-sm" data-action="lab-poison">Giả lập lỗi vào DLQ</button>
+              </div>
+
+              <div class="lab-card">
+                <div>
+                  <div class="lab-card-head">
+                    <span class="lab-tag">Kịch bản 5 · Phục hồi DLQ</span>
+                    <span class="perm-pill auth">Cần Thủ thư</span>
+                  </div>
+                  <div class="lab-title">Phát lại DLQ</div>
+                  <p class="lab-desc">Đọc tối đa 10 gói tin từ Dead Letter Queue, đặt lại số lần retry về 0 và đưa về hàng đợi chính để xử lý lại.</p>
+                </div>
+                <button class="btn btn-dark btn-sm" data-action="lab-replay-dlq">Phát lại DLQ</button>
+              </div>
+            </div>
+
+            <div class="lab-output" id="labOutput">
+              <strong>Kết quả kiểm thử:</strong> Chọn một kịch bản ở trên để quan sát phản hồi trực tiếp từ API và Worker.
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. TRA CỨU PHIẾU -->
+        <section class="view-pane" id="pane-lookup">
+          <div class="view-header">
+            <div>
+              <h1 class="view-title">Tra cứu trạng thái phiếu đặt mượn</h1>
+              <p class="view-sub">Gọi trực tiếp <code>GET /reservations/{id}</code> để xem 4 mốc thời gian, hạn giữ/hạn trả, nhật ký xử lý và dữ liệu JSON gốc.</p>
+            </div>
+          </div>
+
+          <div class="surface surface-pad">
+            <form id="lookupForm" class="lookup-form">
+              <input type="text" id="lookupInput" class="text-input plain mono" placeholder="Nhập mã GUID của phiếu đặt mượn rồi nhấn Enter...">
+              <button type="submit" class="btn btn-primary">Tra cứu phiếu</button>
+            </form>
+
+            <div class="recent-chips-row" id="lookupRecentChips"></div>
+
+            <div id="lookupResult" style="margin-top:18px;">
+              <div class="empty-box" style="border:1px dashed var(--border);border-radius:10px;">
+                Nhập mã GUID phiếu đặt mượn hoặc chọn một phiếu gần đây ở trên.
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
     </div>
   </div>
 
-  <!-- Nội dung chính -->
-  <main class="page-container">
+  <div class="overlay" id="overlay"></div>
 
-    <!-- TAB 1: DANH MỤC SÁCH & PHIẾU CỦA BẠN ĐỌC (8 chức năng chính Đề tài 20) -->
-    <section class="view-pane active" id="pane-catalog">
-      <div class="library-grid">
-        <!-- Cột trái: Kho sách -->
-        <div class="surface">
-          <div class="surface-header">
-            <div>
-              <h2 class="surface-title">Danh mục sách &amp; số bản khả dụng</h2>
-              <p class="surface-subtitle">Gửi yêu cầu đặt mượn bất đồng bộ qua RabbitMQ, Worker tự động kiểm tra tồn kho và giữ sách.</p>
-            </div>
-            <div class="pill-switch">
-              <button class="pill-option active" id="filterBookAll" onclick="app.setBookAvailFilter(false)">Tất cả</button>
-              <button class="pill-option" id="filterBookAvail" onclick="app.setBookAvailFilter(true)">Còn quyển khả dụng</button>
-            </div>
-          </div>
-
-          <div class="filter-bar">
-            <div class="search-field">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input type="text" id="bookSearch" class="text-input" placeholder="Tìm theo nhan đề sách, tác giả hoặc mã ISBN..." oninput="app.debounceBooks()">
-            </div>
-          </div>
-
-          <div class="book-catalog" id="bookCatalog">
-            <div class="empty-box">Đang tải danh mục sách...</div>
-          </div>
-        </div>
-
-        <!-- Cột phải: Sách đã đặt & đang mượn của bạn đọc -->
-        <div class="surface">
-          <div class="surface-header">
-            <div>
-              <h2 class="surface-title">Sách đã đặt &amp; đang mượn của bạn đọc</h2>
-              <p class="surface-subtitle" id="readerSubLabel">Đang tải thông tin bạn đọc...</p>
-            </div>
-          </div>
-
-          <div class="filter-bar" style="padding:10px 20px;">
-            <div class="pill-switch" id="userLoanSwitch" style="width:100%;justify-content:space-between;">
-              <button class="pill-option active" data-mode="all" onclick="app.setUserLoanMode(this)">Tất cả</button>
-              <button class="pill-option" data-mode="active" onclick="app.setUserLoanMode(this)">Đang đặt / mượn</button>
-              <button class="pill-option" data-mode="Reserved" onclick="app.setUserLoanMode(this)">Đã giữ</button>
-              <button class="pill-option" data-mode="Borrowed" onclick="app.setUserLoanMode(this)">Đang mượn</button>
-            </div>
-          </div>
-
-          <div class="loan-list" id="userLoanList">
-            <div class="empty-box">Chưa có phiếu đặt mượn nào.</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: QUẢN LÝ MƯỢN TRẢ TOÀN THƯ VIỆN -->
-    <section class="view-pane" id="pane-manage">
-      <div class="surface">
-        <div class="surface-header">
-          <div>
-            <h2 class="surface-title">Quản lý vòng đời phiếu đặt mượn</h2>
-            <p class="surface-subtitle">Theo dõi và cập nhật đủ 5 trạng thái: Pending, Reserved, Rejected, Borrowed và Returned.</p>
-          </div>
-          <div class="pill-switch" id="manageStatusSwitch">
-            <button class="pill-option active" data-status="" onclick="app.setManageStatus(this)">Tất cả</button>
-            <button class="pill-option" data-status="Pending" onclick="app.setManageStatus(this)">Pending</button>
-            <button class="pill-option" data-status="Reserved" onclick="app.setManageStatus(this)">Reserved</button>
-            <button class="pill-option" data-status="Borrowed" onclick="app.setManageStatus(this)">Borrowed</button>
-            <button class="pill-option" data-status="Returned" onclick="app.setManageStatus(this)">Returned</button>
-            <button class="pill-option" data-status="Rejected" onclick="app.setManageStatus(this)">Rejected</button>
-          </div>
-        </div>
-
-        <div class="filter-bar">
-          <div class="search-field">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="text" id="manageSearch" class="text-input" placeholder="Lọc theo họ tên bạn đọc, tên sách hoặc mã Correlation ID..." oninput="app.debounceManage()">
-          </div>
-        </div>
-
-        <div class="table-scroll">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Mã phiếu / Correlation ID</th>
-                <th>Bạn đọc</th>
-                <th>Nhan đề sách</th>
-                <th>Trạng thái</th>
-                <th>Ghi chú xử lý</th>
-                <th>Thời gian gửi</th>
-                <th style="text-align:right;">Thao tác quầy</th>
-              </tr>
-            </thead>
-            <tbody id="manageTableBody">
-              <tr><td colspan="7" class="empty-box">Đang tải dữ liệu...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: GIÁM SÁT HÀNG ĐỢI RABBITMQ & NHẬT KÝ PHÂN TÁN (Theo HUONG-DAN-CHUNG.md) -->
-    <section class="view-pane" id="pane-queues">
-      <div class="queue-cards-row num">
-        <div class="queue-box">
-          <div class="queue-box-label">Hàng đợi chính (library.reservations.queue)</div>
-          <div class="queue-box-val" id="qMainCount">0 bản tin chờ</div>
-          <div class="queue-box-sub" id="qConsumerCount">Số tiến trình Worker đang lắng nghe: 0</div>
-        </div>
-
-        <div class="queue-box">
-          <div class="queue-box-label">Dead Letter Queue (library.reservations.dlq)</div>
-          <div class="queue-box-val" id="qDlqCount">0 bản tin lỗi</div>
-          <div class="queue-box-sub">Cô lập bản tin sai định dạng hoặc vượt quá 3 lần Retry</div>
-        </div>
-
-        <div class="queue-box">
-          <div class="queue-box-label">Cơ chế chịu lỗi &amp; Phục hồi</div>
-          <div class="queue-box-val" style="font-size:18px;margin-top:9px;">Serializable + Sweep 15s</div>
-          <div class="queue-box-sub">Idempotent Consumer · Retry lùi mũ (1s, 2s, 4s)</div>
-        </div>
-      </div>
-
-      <div class="surface">
-        <div class="surface-header">
-          <div>
-            <h2 class="surface-title">Thực nghiệm kiểm chứng hệ thống phân tán &amp; Nhật ký Audit</h2>
-            <p class="surface-subtitle">Minh họa trực tiếp cơ chế chống Overbooking, Idempotent Consumer, Dead Letter Queue và luồng Correlation ID.</p>
-          </div>
-          <button class="btn btn-outline btn-sm" onclick="app.loadQueuesAndLogs()">Cập nhật số liệu</button>
-        </div>
-
-        <!-- 3 Khối Thực Nghiệm Trực Tiếp -->
-        <div class="lab-grid">
-          <div class="lab-item">
-            <div>
-              <div class="lab-title">1. Đặt đồng thời chống Overbooking</div>
-              <p class="lab-desc">Gửi song song 5 yêu cầu đặt mượn vào cuốn sách 1 bản để kiểm tra Worker duyệt đúng 1 phiếu và từ chối 4 phiếu.</p>
-            </div>
-            <button class="btn btn-primary btn-sm" onclick="app.runLabBurst()">Gửi song song 5 yêu cầu</button>
-          </div>
-
-          <div class="lab-item">
-            <div>
-              <div class="lab-title">2. Kiểm chứng Idempotent Consumer</div>
-              <p class="lab-desc">Phát lặp lại bản tin AMQP của phiếu vừa xử lý gần nhất vào RabbitMQ để chứng minh Worker không trừ kho lần hai.</p>
-            </div>
-            <button class="btn btn-outline btn-sm" onclick="app.runLabIdempotent()">Phát lặp lại bản tin đã duyệt</button>
-          </div>
-
-          <div class="lab-item">
-            <div>
-              <div class="lab-title">3. Kiểm chứng Dead Letter Queue (DLQ)</div>
-              <p class="lab-desc">Đẩy thử một gói tin hỏng định dạng JSON vào Exchange để xem Worker cô lập sang hàng đợi <code class="mono">reservations.dlq</code>.</p>
-            </div>
-            <button class="btn btn-danger-quiet btn-sm" onclick="app.runLabPoison()">Gửi gói tin lỗi vào DLQ</button>
-          </div>
-        </div>
-
-        <div class="filter-bar">
-          <div class="search-field">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input type="text" id="auditSearch" class="text-input" placeholder="Tìm trong nhật ký theo mã Correlation ID, sự kiện hoặc nội dung..." oninput="app.debounceAudit()">
-          </div>
-
-          <div class="pill-switch" id="auditServiceSwitch">
-            <button class="pill-option active" data-svc="" onclick="app.setAuditService(this)">Mọi thành phần</button>
-            <button class="pill-option" data-svc="Library.API" onclick="app.setAuditService(this)">Library.API</button>
-            <button class="pill-option" data-svc="Library.Worker" onclick="app.setAuditService(this)">Library.Worker</button>
-          </div>
-        </div>
-
-        <div class="table-scroll">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Thời điểm</th>
-                <th>Thành phần</th>
-                <th>Sự kiện</th>
-                <th>Correlation ID</th>
-                <th>Nội dung chi tiết</th>
-              </tr>
-            </thead>
-            <tbody id="auditTableBody">
-              <tr><td colspan="5" class="empty-box">Đang tải nhật ký hệ thống...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: DANH SÁCH BẠN ĐỌC -->
-    <section class="view-pane" id="pane-members">
-      <div class="surface">
-        <div class="surface-header">
-          <div>
-            <h2 class="surface-title">Danh sách thẻ bạn đọc</h2>
-            <p class="surface-subtitle">Quản lý thông tin bạn đọc và chọn tài khoản đang thao tác đặt mượn.</p>
-          </div>
-          <button class="btn btn-dark btn-sm" onclick="app.openSheet('memberSheet')">+ Đăng ký thẻ bạn đọc</button>
-        </div>
-        <div class="member-grid" id="memberGrid"></div>
-      </div>
-    </section>
-
-    <!-- TAB 5: TRA CỨU MÃ PHIẾU -->
-    <section class="view-pane" id="pane-lookup">
-      <div class="surface" style="padding: 24px;">
-        <div style="max-width: 680px;">
-          <h2 class="surface-title">Tra cứu trạng thái yêu cầu đặt mượn (GET /reservations/{id})</h2>
-          <p class="surface-subtitle" style="margin-bottom: 14px;">
-            Nhập mã định danh phiếu (GUID) để xem trạng thái xử lý, 4 mốc thời gian, nhật ký luồng đi qua các dịch vụ và JSON gốc.
-          </p>
-          <div style="display:flex;gap:8px;">
-            <input type="text" id="lookupInput" class="text-input plain mono" placeholder="Dán mã GUID của phiếu đặt mượn vào đây...">
-            <button class="btn btn-primary" onclick="app.lookupOrder()">Tra cứu phiếu</button>
-          </div>
-        </div>
-
-        <div id="lookupResult" style="margin-top: 22px;">
-          <div class="empty-box" style="border: 1px dashed var(--border); border-radius: var(--radius-md);">
-            Nhấn vào mã phiếu bất kỳ ở danh sách bên ngoài hoặc nhập mã GUID để xem hành trình xử lý.
-          </div>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Lớp nền mờ & các ngăn trượt -->
-  <div class="overlay" id="overlay" onclick="app.closeSheets()"></div>
-
-  <!-- Chi tiết đầu sách -->
+  <!-- Ngăn chi tiết phiếu / sách -->
   <aside class="sheet" id="detailSheet">
     <div class="sheet-header">
-      <h3 class="surface-title">Chi tiết sách &amp; tồn kho</h3>
-      <button class="btn btn-quiet btn-sm" onclick="app.closeSheets()">Đóng</button>
+      <h3 class="surface-title" id="detailSheetTitle">Chi tiết</h3>
+      <button class="btn btn-quiet btn-sm" data-action="close-sheets">Đóng</button>
     </div>
     <div class="sheet-body" id="detailSheetBody"></div>
   </aside>
 
-  <!-- Thêm đầu sách mới -->
+  <!-- Thêm đầu sách -->
   <aside class="sheet" id="bookSheet">
     <div class="sheet-header">
-      <h3 class="surface-title">Thêm đầu sách mới</h3>
-      <button class="btn btn-quiet btn-sm" onclick="app.closeSheets()">Đóng</button>
+      <h3 class="surface-title">Thêm đầu sách mới (Thủ thư)</h3>
+      <button class="btn btn-quiet btn-sm" data-action="close-sheets">Đóng</button>
     </div>
-    <form class="sheet-body" id="bookForm" onsubmit="app.submitBook(event)">
+    <form class="sheet-body" id="bookForm">
       <div class="form-group">
         <label for="fBookTitle">Nhan đề sách *</label>
         <input type="text" id="fBookTitle" class="text-input plain" required placeholder="Ví dụ: Thiết kế hệ thống hướng dữ liệu">
@@ -350,27 +792,27 @@
         </div>
         <div class="form-group">
           <label for="fBookCopies">Số bản nhập kho *</label>
-          <input type="number" id="fBookCopies" class="text-input plain num" value="2" min="1" max="200" required>
+          <input type="number" id="fBookCopies" class="text-input plain num" value="2" min="1" max="500" required>
         </div>
       </div>
       <div class="form-group">
         <label for="fBookDesc">Giới thiệu nội dung</label>
         <textarea id="fBookDesc" class="text-input plain" rows="4" placeholder="Tóm tắt ngắn gọn nội dung cuốn sách..."></textarea>
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:20px;">
-        <button type="button" class="btn btn-outline" onclick="app.closeSheets()">Hủy</button>
-        <button type="submit" class="btn btn-dark">Lưu đầu sách</button>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
+        <button type="button" class="btn btn-outline" data-action="close-sheets">Hủy</button>
+        <button type="submit" class="btn btn-primary">Lưu đầu sách</button>
       </div>
     </form>
   </aside>
 
-  <!-- Đăng ký thẻ bạn đọc mới -->
+  <!-- Đăng ký bạn đọc -->
   <aside class="sheet" id="memberSheet">
     <div class="sheet-header">
-      <h3 class="surface-title">Đăng ký thẻ bạn đọc</h3>
-      <button class="btn btn-quiet btn-sm" onclick="app.closeSheets()">Đóng</button>
+      <h3 class="surface-title">Đăng ký bạn đọc mới</h3>
+      <button class="btn btn-quiet btn-sm" data-action="close-sheets">Đóng</button>
     </div>
-    <form class="sheet-body" id="memberForm" onsubmit="app.submitMember(event)">
+    <form class="sheet-body" id="memberForm">
       <div class="form-group">
         <label for="fMemberName">Họ và tên *</label>
         <input type="text" id="fMemberName" class="text-input plain" required placeholder="Ví dụ: Nguyễn Minh Tuấn">
@@ -383,40 +825,50 @@
         <label for="fMemberPhone">Số điện thoại</label>
         <input type="text" id="fMemberPhone" class="text-input plain mono" placeholder="090...">
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:20px;">
-        <button type="button" class="btn btn-outline" onclick="app.closeSheets()">Hủy</button>
-        <button type="submit" class="btn btn-dark">Tạo thẻ bạn đọc</button>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
+        <button type="button" class="btn btn-outline" data-action="close-sheets">Hủy</button>
+        <button type="submit" class="btn btn-primary">Tạo thẻ bạn đọc</button>
       </div>
     </form>
   </aside>
 
-  <!-- Đăng nhập Thủ thư (Authentication / Authorization) -->
+  <!-- Đăng nhập thủ thư -->
   <aside class="sheet" id="staffSheet">
     <div class="sheet-header">
-      <h3 class="surface-title">Xác thực Thủ thư trực quầy</h3>
-      <button class="btn btn-quiet btn-sm" onclick="app.closeSheets()">Đóng</button>
+      <h3 class="surface-title">Đăng nhập thủ thư</h3>
+      <button class="btn btn-quiet btn-sm" data-action="close-sheets">Đóng</button>
     </div>
-    <form class="sheet-body" onsubmit="app.submitStaffLogin(event)">
+    <form class="sheet-body" id="staffLoginForm">
       <p style="margin:0 0 16px;font-size:13px;color:var(--text-secondary);">
-        Đăng nhập để nhận Bearer Token ký HMAC-SHA256 đính kèm vào các thao tác quản trị kho sách và điều phối mượn trả.
+        Đăng nhập để nhận Bearer Token (HMAC-SHA256) dùng cho thao tác quản lý kho sách, giao/trả sách, xuất Excel (.csv) và các công cụ kiểm thử DLQ.
       </p>
       <div class="form-group">
         <label for="fStaffUser">Tài khoản thủ thư</label>
-        <input type="text" id="fStaffUser" class="text-input plain mono" value="thuthu" required>
+        <input type="text" id="fStaffUser" class="text-input plain mono" autocomplete="username" placeholder="Nhập tài khoản thủ thư" required>
       </div>
       <div class="form-group">
         <label for="fStaffPass">Mật khẩu</label>
-        <input type="password" id="fStaffPass" class="text-input plain mono" value="123456" required>
+        <input type="password" id="fStaffPass" class="text-input plain mono" autocomplete="current-password" placeholder="Nhập mật khẩu" required>
       </div>
-      <div style="font-size:12px;color:var(--text-muted);background:#fafaf8;padding:10px 12px;border-radius:6px;border:1px solid var(--border);margin-bottom:18px;">
-        Tài khoản mặc định phục vụ demo bảo vệ: <code class="mono">thuthu</code> / <code class="mono">123456</code>
+      <div style="font-size:12px;color:var(--text-muted);background:var(--bg-subtle);padding:10px 12px;border-radius:8px;border:1px solid var(--border);margin-bottom:18px;">
+        Tài khoản cấu hình mặc định trong <code>StaffAuth</code>: <code class="mono">thuthu</code> / <code class="mono">123456</code>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button type="button" class="btn btn-outline" onclick="app.closeSheets()">Hủy</button>
+        <button type="button" class="btn btn-outline" data-action="close-sheets">Hủy</button>
         <button type="submit" class="btn btn-primary">Đăng nhập</button>
       </div>
     </form>
   </aside>
+
+  <!-- Hộp tìm kiếm nhanh Ctrl+K -->
+  <div class="cmd-modal" id="cmdModal" role="dialog" aria-label="Tìm kiếm nhanh">
+    <div class="cmd-input-row">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="text" id="cmdInput" class="cmd-input" placeholder="Tìm nhanh trang, sách, dán mã GUID phiếu hoặc thao tác..." autocomplete="off">
+      <span class="kbd">ESC</span>
+    </div>
+    <div class="cmd-list" id="cmdList"></div>
+  </div>
 
   <div class="toast-container" id="toastBox"></div>
 

@@ -1,156 +1,210 @@
-using System.Text;
+using Library.WebClient.Configuration;
+using Library.WebClient.Proxy;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services
+    .AddOptions<WebClientOptions>()
+    .Bind(builder.Configuration)
+    .PostConfigure(options =>
+    {
+        var sectionUrl = builder.Configuration["WebClient:ApiUrl"];
+        if (string.IsNullOrWhiteSpace(options.ApiUrl) && !string.IsNullOrWhiteSpace(sectionUrl))
+        {
+            options.ApiUrl = sectionUrl;
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.ApiUrl) &&
+            !options.ApiUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            !options.ApiUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            options.ApiUrl = $"http://{options.ApiUrl}";
+        }
+    })
+    .Validate(
+        options => Uri.TryCreate(options.ApiUrl, UriKind.Absolute, out var uri)
+                   && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
+        "Configuration key 'ApiUrl' must be a valid absolute HTTP/HTTPS URI.")
+    .Validate(
+        options => options.TimeoutSeconds is > 0 and <= 120,
+        "Configuration key 'TimeoutSeconds' must be between 1 and 120.")
+    .ValidateOnStart();
+
+builder.Services
+    .AddHttpClient(ApiProxyService.RestClientName, (sp, client) =>
+    {
+        var options = sp.GetRequiredService<IOptions<WebClientOptions>>().Value;
+        client.BaseAddress = new Uri(options.ApiUrl);
+        client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+    });
+
+builder.Services
+    .AddHttpClient(ApiProxyService.StreamClientName, (sp, client) =>
+    {
+        var options = sp.GetRequiredService<IOptions<WebClientOptions>>().Value;
+        client.BaseAddress = new Uri(options.ApiUrl);
+        client.Timeout = Timeout.InfiniteTimeSpan;
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+    });
+
+builder.Services.AddSingleton<ApiProxyService>();
+
 var app = builder.Build();
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-var apiUrl = builder.Configuration["ApiUrl"] ?? "http://library-api:5000";
-if (!apiUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+app.MapGet("/health", () => Results.Ok(new
 {
-    apiUrl = "http://" + apiUrl;
-}
+    service = "Library.WebClient",
+    status = "Healthy",
+    timestampUtc = DateTime.UtcNow
+}));
 
-using var handler = new SocketsHttpHandler
+var api = app.MapGroup("/api");
+
+api.MapGet("/health", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/health"));
+
+api.MapGet("/stats", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/stats"));
+
+api.MapGet("/queues", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/queues"));
+
+api.MapGet("/metrics/summary", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/metrics/summary"));
+
+api.MapGet("/metrics", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/metrics"));
+
+api.MapGet("/events/stream", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardSseAsync(ctx, "/events/stream"));
+
+api.MapPost("/auth/login", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/auth/login"));
+
+api.MapGet("/auth/me", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/auth/me"));
+
+api.MapGet("/audit-logs", (HttpContext ctx, ApiProxyService proxy, string? service, string? search, int? limit, int? page, int? pageSize) =>
 {
-    PooledConnectionLifetime = TimeSpan.FromMinutes(2)
-};
-
-using var httpClient = new HttpClient(handler)
-{
-    BaseAddress = new Uri(apiUrl),
-    Timeout = TimeSpan.FromSeconds(15)
-};
-
-static void ForwardRequestHeaders(HttpContext ctx, HttpRequestMessage req)
-{
-    if (ctx.Request.Headers.TryGetValue("X-Correlation-ID", out var cid) && !string.IsNullOrWhiteSpace(cid))
-    {
-        req.Headers.TryAddWithoutValidation("X-Correlation-ID", cid.ToString());
-    }
-
-    if (ctx.Request.Headers.TryGetValue("Authorization", out var auth) && !string.IsNullOrWhiteSpace(auth))
-    {
-        req.Headers.TryAddWithoutValidation("Authorization", auth.ToString());
-    }
-}
-
-static async Task<IResult> ProxyGetAsync(HttpClient client, HttpContext ctx, string path)
-{
-    try
-    {
-        using var req = new HttpRequestMessage(HttpMethod.Get, path);
-        ForwardRequestHeaders(ctx, req);
-
-        using var res = await client.SendAsync(req, ctx.RequestAborted);
-        if (res.Headers.TryGetValues("X-Correlation-ID", out var resCid))
-        {
-            ctx.Response.Headers["X-Correlation-ID"] = resCid.FirstOrDefault() ?? string.Empty;
-        }
-
-        var content = await res.Content.ReadAsStringAsync(ctx.RequestAborted);
-        return Results.Content(content, "application/json", statusCode: (int)res.StatusCode);
-    }
-    catch (Exception ex)
-    {
-        return Results.Json(new { message = $"Không thể kết nối tới Library API: {ex.Message}" }, statusCode: 502);
-    }
-}
-
-static async Task<IResult> ProxyBodyAsync(HttpClient client, HttpContext ctx, HttpMethod method, string path)
-{
-    try
-    {
-        using var reader = new StreamReader(ctx.Request.Body);
-        var body = await reader.ReadToEndAsync(ctx.RequestAborted);
-
-        using var req = new HttpRequestMessage(method, path)
-        {
-            Content = new StringContent(string.IsNullOrWhiteSpace(body) ? "{}" : body, Encoding.UTF8, "application/json")
-        };
-        ForwardRequestHeaders(ctx, req);
-
-        using var res = await client.SendAsync(req, ctx.RequestAborted);
-        if (res.Headers.TryGetValues("X-Correlation-ID", out var resCid))
-        {
-            ctx.Response.Headers["X-Correlation-ID"] = resCid.FirstOrDefault() ?? string.Empty;
-        }
-
-        var resContent = await res.Content.ReadAsStringAsync(ctx.RequestAborted);
-        return Results.Content(resContent, "application/json", statusCode: (int)res.StatusCode);
-    }
-    catch (Exception ex)
-    {
-        return Results.Json(new { message = $"Không thể kết nối tới Library API: {ex.Message}" }, statusCode: 502);
-    }
-}
-
-app.MapGet("/health", () => Results.Ok(new { service = "Library.WebClient", status = "Healthy", timestamp = DateTime.UtcNow }));
-app.MapGet("/api/health", (HttpContext ctx) => ProxyGetAsync(httpClient, ctx, "/health"));
-app.MapGet("/api/stats", (HttpContext ctx) => ProxyGetAsync(httpClient, ctx, "/stats"));
-app.MapGet("/api/queues", (HttpContext ctx) => ProxyGetAsync(httpClient, ctx, "/queues"));
-
-app.MapPost("/api/auth/login", (HttpContext ctx) => ProxyBodyAsync(httpClient, ctx, HttpMethod.Post, "/auth/login"));
-app.MapGet("/api/auth/me", (HttpContext ctx) => ProxyGetAsync(httpClient, ctx, "/auth/me"));
-
-app.MapGet("/api/audit-logs", (HttpContext ctx, string? service, string? search, int? limit) =>
-{
-    var qs = new List<string>();
+    List<string> qs = [];
     if (!string.IsNullOrWhiteSpace(service)) qs.Add($"service={Uri.EscapeDataString(service)}");
     if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
     if (limit.HasValue) qs.Add($"limit={limit.Value}");
-    var path = qs.Count == 0 ? "/audit-logs" : $"/audit-logs?{string.Join("&", qs)}";
-    return ProxyGetAsync(httpClient, ctx, path);
+    if (page.HasValue) qs.Add($"page={page.Value}");
+    if (pageSize.HasValue) qs.Add($"pageSize={pageSize.Value}");
+    var path = qs.Count == 0 ? "/audit-logs" : $"/audit-logs?{string.Join('&', qs)}";
+    return proxy.ForwardGetAsync(ctx, path);
 });
 
-app.MapGet("/api/books", (HttpContext ctx, string? search, bool? availableOnly) =>
+api.MapGet("/audit-logs/export.csv", (HttpContext ctx, ApiProxyService proxy, int? take, string? service, string? search) =>
 {
-    var qs = new List<string>();
+    List<string> qs = [];
+    if (take.HasValue) qs.Add($"take={take.Value}");
+    if (!string.IsNullOrWhiteSpace(service)) qs.Add($"service={Uri.EscapeDataString(service)}");
+    if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
+    var path = qs.Count == 0 ? "/audit-logs/export.csv" : $"/audit-logs/export.csv?{string.Join('&', qs)}";
+    return proxy.ForwardGetAsync(ctx, path);
+});
+
+api.MapGet("/books", (HttpContext ctx, ApiProxyService proxy, string? search, bool? availableOnly, int? page, int? pageSize) =>
+{
+    List<string> qs = [];
     if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
     if (availableOnly == true) qs.Add("availableOnly=true");
-    var path = qs.Count == 0 ? "/books" : $"/books?{string.Join("&", qs)}";
-    return ProxyGetAsync(httpClient, ctx, path);
+    if (page.HasValue) qs.Add($"page={page.Value}");
+    if (pageSize.HasValue) qs.Add($"pageSize={pageSize.Value}");
+    var path = qs.Count == 0 ? "/books" : $"/books?{string.Join('&', qs)}";
+    return proxy.ForwardGetAsync(ctx, path);
 });
 
-app.MapGet("/api/books/{id:guid}", (Guid id, HttpContext ctx) => ProxyGetAsync(httpClient, ctx, $"/books/{id}"));
-app.MapPost("/api/books", (HttpContext ctx) => ProxyBodyAsync(httpClient, ctx, HttpMethod.Post, "/books"));
-app.MapPut("/api/books/{id:guid}", (Guid id, HttpContext ctx) => ProxyBodyAsync(httpClient, ctx, HttpMethod.Put, $"/books/{id}"));
+api.MapGet("/books/{id:guid}", (Guid id, HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, $"/books/{id}"));
 
-app.MapGet("/api/users", (HttpContext ctx) => ProxyGetAsync(httpClient, ctx, "/users"));
-app.MapPost("/api/users", (HttpContext ctx) => ProxyBodyAsync(httpClient, ctx, HttpMethod.Post, "/users"));
+api.MapPost("/books", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/books"));
 
-app.MapGet("/api/reservations", (HttpContext ctx, string? status, string? search) =>
+api.MapPut("/books/{id:guid}", (Guid id, HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Put, $"/books/{id}"));
+
+api.MapGet("/users", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/users"));
+
+api.MapPost("/users", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/users"));
+
+api.MapGet("/reservations", (HttpContext ctx, ApiProxyService proxy, string? status, string? search, int? page, int? pageSize) =>
 {
-    var qs = new List<string>();
+    List<string> qs = [];
     if (!string.IsNullOrWhiteSpace(status)) qs.Add($"status={Uri.EscapeDataString(status)}");
     if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
-    var path = qs.Count == 0 ? "/reservations" : $"/reservations?{string.Join("&", qs)}";
-    return ProxyGetAsync(httpClient, ctx, path);
+    if (page.HasValue) qs.Add($"page={page.Value}");
+    if (pageSize.HasValue) qs.Add($"pageSize={pageSize.Value}");
+    var path = qs.Count == 0 ? "/reservations" : $"/reservations?{string.Join('&', qs)}";
+    return proxy.ForwardGetAsync(ctx, path);
 });
 
-app.MapPost("/api/reservations", (HttpContext ctx) => ProxyBodyAsync(httpClient, ctx, HttpMethod.Post, "/reservations"));
-app.MapGet("/api/reservations/{id:guid}", (Guid id, HttpContext ctx) => ProxyGetAsync(httpClient, ctx, $"/reservations/{id}"));
-
-app.MapGet("/api/users/{userId:guid}/reservations", (Guid userId, HttpContext ctx, bool? activeOnly, string? status) =>
+api.MapGet("/reservations/export.csv", (HttpContext ctx, ApiProxyService proxy, string? status, string? search) =>
 {
-    var qs = new List<string>();
+    List<string> qs = [];
+    if (!string.IsNullOrWhiteSpace(status)) qs.Add($"status={Uri.EscapeDataString(status)}");
+    if (!string.IsNullOrWhiteSpace(search)) qs.Add($"search={Uri.EscapeDataString(search)}");
+    var path = qs.Count == 0 ? "/reservations/export.csv" : $"/reservations/export.csv?{string.Join('&', qs)}";
+    return proxy.ForwardGetAsync(ctx, path);
+});
+
+api.MapPost("/reservations", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/reservations"));
+
+api.MapGet("/reservations/{id:guid}", (Guid id, HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, $"/reservations/{id}"));
+
+api.MapGet("/users/{userId:guid}/reservations", (Guid userId, HttpContext ctx, ApiProxyService proxy, bool? activeOnly, string? status) =>
+{
+    List<string> qs = [];
     if (activeOnly == true) qs.Add("activeOnly=true");
     if (!string.IsNullOrWhiteSpace(status)) qs.Add($"status={Uri.EscapeDataString(status)}");
-    var path = qs.Count == 0 ? $"/users/{userId}/reservations" : $"/users/{userId}/reservations?{string.Join("&", qs)}";
-    return ProxyGetAsync(httpClient, ctx, path);
+    var path = qs.Count == 0 ? $"/users/{userId}/reservations" : $"/users/{userId}/reservations?{string.Join('&', qs)}";
+    return proxy.ForwardGetAsync(ctx, path);
 });
 
-app.MapPut("/api/reservations/{id:guid}/status", (Guid id, HttpContext ctx) =>
-    ProxyBodyAsync(httpClient, ctx, HttpMethod.Put, $"/reservations/{id}/status"));
+api.MapPut("/reservations/{id:guid}/status", (Guid id, HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Put, $"/reservations/{id}/status"));
 
-app.MapPost("/api/reservations/{id:guid}/cancel", (Guid id, HttpContext ctx) =>
-    ProxyBodyAsync(httpClient, ctx, HttpMethod.Post, $"/reservations/{id}/cancel"));
+api.MapPost("/reservations/{id:guid}/cancel", (Guid id, HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, $"/reservations/{id}/cancel"));
 
-app.MapPost("/api/diagnostics/republish/{reservationId:guid}", (Guid reservationId, HttpContext ctx) =>
-    ProxyBodyAsync(httpClient, ctx, HttpMethod.Post, $"/diagnostics/republish/{reservationId}"));
+api.MapPost("/diagnostics/republish/{reservationId:guid}", (Guid reservationId, HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, $"/diagnostics/republish/{reservationId}"));
 
-app.MapPost("/api/diagnostics/poison-message", (HttpContext ctx) =>
-    ProxyBodyAsync(httpClient, ctx, HttpMethod.Post, "/diagnostics/poison-message"));
+api.MapPost("/diagnostics/poison-message", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/diagnostics/poison-message"));
+
+api.MapPost("/diagnostics/replay-dlq", (HttpContext ctx, ApiProxyService proxy, int? maxCount) =>
+{
+    var path = maxCount.HasValue
+        ? $"/diagnostics/replay-dlq?maxCount={maxCount.Value}"
+        : "/diagnostics/replay-dlq";
+    return proxy.ForwardBodyAsync(ctx, HttpMethod.Post, path);
+});
 
 app.Run();
