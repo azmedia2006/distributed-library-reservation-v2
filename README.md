@@ -1,121 +1,200 @@
-# Đề tài 20 — Hệ thống thư viện và đặt mượn sách phân tán
+<div align="center">
 
-Bài tập lớn học phần **Phát triển ứng dụng phân tán**, xây dựng bằng **C# 14** trên nền tảng **.NET 10 (`net10.0`)**, sử dụng **ASP.NET Core Minimal API**, **RabbitMQ**, **PostgreSQL 16** (kèm chế độ dự phòng **SQLite WAL** khi chạy trực tiếp trên Windows không cần Docker) và **Docker Compose**.
+![Hệ thống Thư viện & Đặt mượn sách Phân tán](./docs/assets/banner.svg)
 
-Tài liệu liên quan trong repository:
-- Yêu cầu đề tài: [20-he-thong-thu-vien-dat-muon-sach.md](./20-he-thong-thu-vien-dat-muon-sach.md)
-- Quy định kỹ thuật chung: [HUONG-DAN-CHUNG.md](./HUONG-DAN-CHUNG.md)
-- Báo cáo bài tập lớn: [BAO-CAO-BAI-TAP-LON.md](./BAO-CAO-BAI-TAP-LON.md)
-- Kịch bản trình bày và câu hỏi vấn đáp: [docs/KICH-BAN-DEMO-BAO-VE.md](./docs/KICH-BAN-DEMO-BAO-VE.md)
+<p>
+  <a href="https://github.com/azmedia2006/distributed-library-reservation-v2/actions/workflows/ci.yml">
+    <img src="https://github.com/azmedia2006/distributed-library-reservation-v2/actions/workflows/ci.yml/badge.svg" alt="CI Build & Tests">
+  </a>
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 10">
+  <img src="https://img.shields.io/badge/C%23-14-2563EB" alt="C# 14">
+  <img src="https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/RabbitMQ-3-FF6600?logo=rabbitmq&logoColor=white" alt="RabbitMQ 3">
+  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
+</p>
+
+<p>
+  <a href="#giao-dien-thuc-te">Giao diện thực tế</a> ·
+  <a href="#dap-ung-de-tai">Đáp ứng đề tài</a> ·
+  <a href="#kien-truc">Kiến trúc</a> ·
+  <a href="#chay-nhanh-windows">Chạy nhanh trên Windows</a> ·
+  <a href="#danh-sach-api">Danh sách API</a> ·
+  <a href="#kiem-thu">Kiểm thử</a> ·
+  <a href="#tai-lieu">Tài liệu</a>
+</p>
+
+</div>
 
 ---
 
-## 1. Giới thiệu bài toán
+Bài tập lớn học phần **Phát triển ứng dụng phân tán — Đề tài 20**, xây dựng bằng **C# 14** trên nền tảng **.NET 10 (`net10.0`)** với **ASP.NET Core Minimal API**, **RabbitMQ**, **Background Worker**, **PostgreSQL 16** (kèm chế độ dự phòng **SQLite WAL** khi chạy trực tiếp trên Windows không cần Docker) và **Docker Compose**.
 
-Hệ thống cho phép bạn đọc tra cứu danh mục sách, kiểm tra số bản đang khả dụng, gửi yêu cầu đặt mượn và theo dõi trạng thái xử lý theo thời gian thực. Thay vì kiểm tra và trừ số bản tồn kho trực tiếp trên luồng HTTP đồng bộ (dễ gây nghẽn khóa và lỗi *overbooking* khi nhiều người cùng đặt cuốn sách cuối cùng), yêu cầu đặt mượn được tách bất đồng bộ qua hàng đợi **RabbitMQ** để tiến trình nền `Library.Worker` xét duyệt tuần tự và cập nhật tồn kho nguyên tử trong cơ sở dữ liệu.
+Hệ thống tách toàn bộ luồng đặt mượn sách ra khỏi yêu cầu HTTP đồng bộ: `Library.API` ghi nhận phiếu `Pending` kèm bản ghi **Transactional Outbox**, phát bản tin lên **RabbitMQ** và phản hồi ngay `202 Accepted`; tiến trình nền `Library.Worker` đọc tuần tự (`prefetch = 1`), cập nhật tồn kho nguyên tử (**Atomic Conditional SQL**) để chống *overbooking*, và đẩy trạng thái mới về trình duyệt ngay lập tức qua **Server-Sent Events (SSE)**.
 
-Hệ thống đáp ứng đầy đủ 8 chức năng chính, 5 trạng thái (`Pending`, `Reserved`, `Rejected`, `Borrowed`, `Returned`) và 5 API tối thiểu của Đề tài 20, đồng thời bổ sung các cơ chế đảm bảo độ tin cậy theo mục mở rộng của `HUONG-DAN-CHUNG.md`: Transactional Outbox, chống gửi trùng `Idempotency-Key`, Idempotent Consumer, Retry lùi mũ + Dead Letter Queue + Replay DLQ, thu hồi tự động phiếu quá hạn giữ sách, Correlation ID, Server-Sent Events (SSE), Health Checks, Metrics (`/metrics`), Rate Limiting, xác thực Thủ thư (Bearer Token HMAC-SHA256) và xuất báo cáo CSV cho Excel.
+> [!TIP]
+> **Chạy nhanh 1 cú nhấp trên Windows:** Nhấp đúp [`start-windows.bat`](./start-windows.bat) (cần bật Docker Desktop). Script tự xử lý đường dẫn tiếng Việt có dấu cách, tự phát hiện và đổi cổng host nếu máy đang bận (`5672`/`15672`...), build tuần tự các service và chờ `/health` đạt `200 Healthy` trước khi mở trình duyệt tại `http://localhost:8088`.
+
+> [!NOTE]
+> **Thông tin đăng nhập & dữ liệu mẫu sẵn có:**
+> - Tài khoản Thủ thư mặc định (`StaffAuth`): `thuthu` / `123456` (dùng cho thao tác thêm/sửa kho sách, giao/nhận trả sách, xuất Excel CSV và công cụ kiểm thử DLQ).
+> - Dữ liệu mẫu nạp tự động gồm **3 bạn đọc** và **5 đầu sách** (12 bản), trong đó cuốn *Building Microservices: Designing Fine-Grained Systems* có đúng **1 bản khả dụng** để kiểm thử tranh chấp đồng thời.
 
 ---
 
-## 2. Kiến trúc hệ thống và luồng xử lý
+<a id="giao-dien-thuc-te"></a>
+## 1. Giao diện thực tế
+
+### Màn hình Tổng quan & Sơ đồ luồng phân tán trực tiếp (SSE)
+![Màn hình Tổng quan - Giao diện Sáng](./docs/assets/ui-overview-light.png)
+
+### Danh mục sách (Luồng 4 bước trực tiếp) & Chế độ Tối (Dark Mode)
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-catalog-pipeline.png" alt="Danh mục sách và thanh theo dõi luồng đặt mượn 4 bước">
+      <br>
+      <sub><b>Danh mục sách &amp; Thanh theo dõi 4 bước bất đồng bộ</b><br>Tự động mở khi bấm "Đặt mượn", hiển thị trực tiếp <code>API → RabbitMQ → Worker → Reserved/Rejected</code> và mã <code>CorrelationId</code>.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/assets/ui-overview-dark.png" alt="Chế độ Tối Dark Mode">
+      <br>
+      <sub><b>Chế độ Tối (Dark Mode)</b><br>Chuyển đổi tức thì trên thanh công cụ, đồng bộ màu sắc cho thẻ số liệu, sơ đồ SVG, bảng dữ liệu và ngăn chi tiết.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+<a id="dap-ung-de-tai"></a>
+## 2. Đáp ứng yêu cầu Đề tài 20 & Điểm mở rộng
+
+| Hạng mục | Yêu cầu theo đề bài & hướng dẫn chung | Cách triển khai trong dự án |
+| :--- | :--- | :--- |
+| **8 chức năng chính** | Danh sách sách, tìm kiếm, kiểm tra số bản, gửi đặt mượn, xử lý hàng đợi, lưu trạng thái, tra cứu trạng thái, xem sách đang đặt/mượn của bạn đọc | Đáp ứng đầy đủ trên cả **Web Client (8 màn hình)** và **Console Client (13 chức năng)** |
+| **5 trạng thái vòng đời** | `Pending`, `Reserved`, `Rejected`, `Borrowed`, `Returned` | Kiểm soát chuyển trạng thái chặt chẽ trong `ReservationService`, hoàn kho tự động khi hủy hoặc trả |
+| **5 API tối thiểu** | `GET /books`, `GET /books/{id}`, `POST /reservations`, `GET /reservations/{id}`, `GET /users/{userId}/reservations` | Khai báo rõ ràng kèm OpenAPI/Swagger UI và tích hợp kiểm thử qua `WebApplicationFactory` |
+| **Chống Overbooking** | Không bao giờ âm tồn kho khi nhiều yêu cầu đặt song song | 3 lớp bảo vệ: Worker `prefetch = 1`, câu lệnh `ExecuteUpdateAsync` nguyên tử (`AvailableCopies > 0`), và ràng buộc `CHECK` tại CSDL |
+| **Transactional Outbox** | Không mất phiếu nếu RabbitMQ tạm ngừng ngay sau khi lưu DB | `POST /reservations` lưu nguyên tử `Reservation + OutboxMessage + AuditLog` trong 1 giao dịch; Worker tự phát bù khi Broker phục hồi |
+| **Chống gửi trùng & Xử lý lặp** | Bảo vệ khi bấm đúp hoặc AMQP giao lặp tin nhắn | Header `Idempotency-Key` (chỉ mục duy nhất, trả `200` + `Idempotency-Replayed: true`) kết hợp **Idempotent Consumer** tại Worker |
+| **Retry, DLQ & Replay** | Cô lập gói tin lỗi, không làm treo hàng đợi chính | Retry lùi mũ 3 lần (`1s → 2s → 4s`), chuyển `library.reservations.dlq` qua DLX và hỗ trợ phát lại qua `POST /diagnostics/replay-dlq` |
+| **Chính sách giữ/trả sách** | Tránh giữ sách vô thời hạn khi bạn đọc không đến nhận | Hạn giữ mặc định **48 giờ** (Worker tự thu hồi & hoàn kho), hạn trả **14 ngày** kèm cảnh báo quá hạn |
+| **Cập nhật trực tiếp & Giám sát** | Theo dõi luồng phân tán không cần tải lại trang | Kênh **SSE** (`GET /events/stream`), `X-Correlation-ID` xuyên suốt log API/Worker, `/health`, `/queues`, `/metrics` (Prometheus) |
+| **Bảo mật & Xuất báo cáo** | Phân quyền thao tác thủ thư, chống spam và xuất dữ liệu | Bearer Token HMAC-SHA256 (`POST /auth/login`), Rate Limiting (`429`), xuất báo cáo **Excel CSV (UTF-8 BOM)** chống formula injection |
+
+---
+
+<a id="kien-truc"></a>
+## 3. Kiến trúc hệ thống & Luồng xử lý
 
 ![Sơ đồ kiến trúc hệ thống](./docs/assets/architecture.svg)
 
-Các thành phần chạy độc lập và giao tiếp qua tên dịch vụ (*service name*) trong mạng cầu nối `library_network` của Docker Compose:
+### Luồng tuần tự một yêu cầu đặt mượn sách
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Web / Console Client
+    participant API as Library.API
+    participant DB as PostgreSQL 16 (5 bảng)
+    participant MQ as RabbitMQ (Direct + DLX)
+    participant W as Library.Worker
+
+    C->>API: POST /reservations (Idempotency-Key, X-Correlation-ID)
+    API->>DB: Giao dịch nguyên tử: lưu Pending + OutboxMessage + AuditLog
+    API->>MQ: Publish bền vững (Publisher Confirms)
+    API-->>C: 202 Accepted (hoặc 200 Idempotency-Replayed nếu trùng khóa)
+    MQ->>W: Consume tuần tự (prefetch = 1)
+    W->>DB: Atomic SQL (WHERE Status = Pending & AvailableCopies > 0)
+    alt Còn bản khả dụng
+        W->>DB: Cập nhật Reserved (+48h giữ sách) & giảm AvailableCopies (-1)
+    else Hết sách
+        W->>DB: Cập nhật Rejected (Hết bản khả dụng)
+    end
+    W->>MQ: BasicAck (lỗi tạm thời: retry 1s/2s/4s; vượt 3 lần → DLQ)
+    API-->>C: Đẩy sự kiện library-update qua SSE (/events/stream)
+```
+
+### Các dịch vụ trong Docker Compose (`library_network`)
 
 | Dịch vụ | Cổng Host (mặc định) | Cổng nội bộ | Vai trò |
 | :--- | :---: | :---: | :--- |
 | `web-client` | `${WEB_PORT:-8088}` | `8080` | Giao diện Web (8 màn hình) và reverse proxy `/api/*` (REST, CSV, SSE) |
 | `console-client` *(profile `cli`)* | Interactive | — | Ứng dụng dòng lệnh 13 chức năng (`--no-deps`) |
 | `library-api` | `${API_PORT:-5005}` | `5000` | ASP.NET Core Minimal API (26 endpoints), Swagger UI, SSE, Metrics |
-| `reservation-worker` | Nền | — | Tiêu thụ RabbitMQ (`prefetch = 1`), duyệt tồn kho nguyên tử, Outbox Relay, quét hết hạn giữ |
-| `rabbitmq` | `${RABBITMQ_AMQP_PORT:-5672}` / `${RABBITMQ_UI_PORT:-15672}` | `5672` / `15672` | Broker AMQP 0-9-1 (`library.exchange`, `library.reservations.queue`, DLX/DLQ) |
-| `postgres-db` | `${POSTGRES_PORT:-5432}` | `5432` | Cơ sở dữ liệu PostgreSQL 16 (`library_db`, 5 bảng) |
-
-### Luồng xử lý một yêu cầu đặt mượn
-
-1. Client (Web hoặc Console) gửi `POST /reservations` kèm header `X-Correlation-ID` và `Idempotency-Key`.
-2. Nếu `Idempotency-Key` đã tồn tại trong bảng `Reservations`, `Library.API` trả về `200 OK` cùng header `Idempotency-Replayed: true` và không tạo bản ghi trùng.
-3. Với yêu cầu mới, `Library.API` mở một giao dịch CSDL duy nhất để lưu đồng thời 3 bản ghi: `Reservation` (`Pending`), `OutboxMessage` (`ReservationRequested`) và `AuditLog` (`ReservationAccepted`).
-4. `Library.API` thực hiện phát nhanh thông điệp bền vững lên `library.exchange` có bật **Publisher Confirms** (`ConfirmSelect` + `WaitForConfirmsOrDie`). Nếu RabbitMQ xác nhận thành công, bản ghi `OutboxMessage` được đánh dấu `ProcessedAtUtc` và `PublishedToQueue = true`. Nếu RabbitMQ đang tắt, API vẫn trả `202 Accepted` và để `Library.Worker` phát bù qua Outbox Relay khi Broker hoạt động lại.
-5. `Library.Worker` nhận tin nhắn từ `library.reservations.queue`, thực thi câu lệnh cập nhật có điều kiện nguyên tử (`ExecuteUpdateAsync` trong `ReservationService.ProcessReservationAsync`): chỉ trừ `AvailableCopies` khi `AvailableCopies > 0` và phiếu vẫn đang ở trạng thái `Pending`, sau đó chuyển sang `Reserved` (gắn hạn giữ 48 giờ) hoặc `Rejected` (nếu hết bản khả dụng) và gọi `BasicAck`.
-6. Nếu xảy ra lỗi tạm thời, Worker thử lại tối đa 3 lần với thời gian lùi mũ (`1s`, `2s`, `4s`); quá số lần thử hoặc gặp gói tin JSON lỗi sẽ `BasicReject(requeue: false)` để RabbitMQ định tuyến sang `library.reservations.dlq`.
-7. `AuditChangeWatcherService` phát hiện thay đổi mới và đẩy sự kiện `library-update` qua kênh `GET /events/stream` (SSE) để giao diện Web cập nhật trạng thái ngay lập tức.
+| `reservation-worker` | Nền | — | Consumer RabbitMQ (`prefetch = 1`), Atomic SQL, Outbox Relay, quét hết hạn giữ |
+| `rabbitmq` | `${RABBITMQ_AMQP_PORT:-5672}` / `${RABBITMQ_UI_PORT:-15672}` | `5672` / `15672` | Message Broker (`library.exchange`, `library.reservations.queue`, `library.reservations.dlq`) |
+| `postgres-db` | `${POSTGRES_PORT:-5432}` | `5432` | Cơ sở dữ liệu PostgreSQL 16 (`library_db`) |
 
 ### Cơ sở dữ liệu (5 bảng)
 
-Schema được định nghĩa trong `src/Library.Infrastructure/LibraryDbContext.cs` (hỗ trợ cả PostgreSQL 16 và SQLite WAL):
-- `Books`: thông tin sách, `TotalCopies`, `AvailableCopies` kèm 3 ràng buộc `CHECK` (`TotalCopies >= 0`, `AvailableCopies >= 0`, `AvailableCopies <= TotalCopies`).
+Schema định nghĩa trong [`src/Library.Infrastructure/LibraryDbContext.cs`](./src/Library.Infrastructure/LibraryDbContext.cs), hỗ trợ cả **PostgreSQL 16** và **SQLite WAL** (`busy_timeout=5000`), tự khởi tạo an toàn đa tiến trình (dùng `pg_advisory_lock` trên PostgreSQL):
+- `Books`: thông tin đầu sách, `TotalCopies`, `AvailableCopies` kèm 3 ràng buộc `CHECK` (`TotalCopies >= 0`, `AvailableCopies >= 0`, `AvailableCopies <= TotalCopies`).
 - `Users`: thông tin bạn đọc, chỉ mục duy nhất có lọc trên `Email`.
-- `Reservations`: trạng thái vòng đời (`Pending`, `Reserved`, `Rejected`, `Borrowed`, `Returned`), `CorrelationId`, `IdempotencyKey` (unique index), `PublishedToQueue`, `HoldExpiresAtUtc`, `DueAtUtc` và 4 mốc thời gian.
+- `Reservations`: 5 trạng thái, `CorrelationId`, `IdempotencyKey` (unique index), `PublishedToQueue`, `HoldExpiresAtUtc`, `DueAtUtc` và 4 mốc thời gian.
 - `OutboxMessages`: hàng đợi gửi tin giao dịch (`AggregateId`, `EventType`, `Payload`, `ProcessedAtUtc`, `RetryCount`, `LastError`).
-- `AuditLogs`: nhật ký sự kiện xuyên dịch vụ từ `Library.API` và `Library.Worker`.
-
-Khi khởi chạy lần đầu, hệ thống tự động khởi tạo schema an toàn đa tiến trình (dùng `pg_advisory_lock` trên PostgreSQL) và nạp sẵn 3 bạn đọc cùng 5 đầu sách, trong đó cuốn *Building Microservices: Designing Fine-Grained Systems* (`cccccccc-cccc-cccc-cccc-cccccccccccc`) có đúng **1 bản** để kiểm thử tranh chấp đồng thời.
+- `AuditLogs`: nhật ký xử lý xuyên dịch vụ từ `Library.API` và `Library.Worker`.
 
 ---
 
-## 3. Công nghệ sử dụng
+<a id="chay-nhanh-windows"></a>
+## 4. Chạy nhanh trên Windows
 
-- **Ngôn ngữ & Runtime:** C# 14, .NET 10 (`net10.0`), ASP.NET Core Minimal API, Generic Host (`BackgroundService`).
-- **CSDL & ORM:** Entity Framework Core 10, Npgsql (PostgreSQL 16), Microsoft.EntityFrameworkCore.Sqlite (SQLite chế độ WAL + `busy_timeout=5000`).
-- **Message Broker:** RabbitMQ 3.x (AMQP 0-9-1, `RabbitMQ.Client`, Direct Exchange, Publisher Confirms, DLX/DLQ).
-- **Quan sát & Kiểm thử:** ASP.NET Core Health Checks, `System.Diagnostics.Metrics` (Prometheus text exposition), Server-Sent Events, xUnit, `WebApplicationFactory<Program>`.
-- **Đóng gói & CI:** Docker (multi-stage Dockerfile dùng image chính thức `.NET 10`), Docker Compose, GitHub Actions (`.github/workflows/ci.yml`).
+### Các script hỗ trợ sẵn trên Windows
 
----
+| Tệp script | Yêu cầu | Chức năng |
+| :--- | :--- | :--- |
+| [`start-windows.bat`](./start-windows.bat) | Docker Desktop | Tự kiểm tra & đổi cổng bận, build tuần tự các service, khởi chạy 5 container, chờ `/health` rồi tự mở Web UI |
+| [`start-windows-local.bat`](./start-windows-local.bat) | `.NET 10 SDK` *(không cần Docker)* | Khởi chạy trực tiếp `API` + `Worker` + `WebClient` dùng **SQLite WAL** (`.localdata\library.db`), Worker tự quét bù CSDL |
+| [`run-console-windows.bat`](./run-console-windows.bat) | `.NET 10 SDK` hoặc Docker | Mở Console Client 13 chức năng (ưu tiên .NET 10 cài sẵn; tự chuyển sang Docker `--no-deps` nếu chưa có SDK) |
+| [`stop-windows.bat`](./stop-windows.bat) | Docker Desktop | Dừng gọn toàn bộ hệ thống Docker (giữ volume dữ liệu; dùng `docker compose down -v` để xóa sạch và nạp lại dữ liệu mẫu) |
 
-## 4. Hướng dẫn cài đặt và chạy trên Windows
+### Địa chỉ truy cập mặc định
 
-### Cách 1: Chạy bằng Docker Desktop (khuyến nghị)
+Có thể tùy chỉnh cổng host và cấu hình qua tệp `.env` (tham khảo mẫu [`.env.example`](./.env.example)):
+- **Giao diện Web:** `http://localhost:8088`
+- **Swagger UI (API):** `http://localhost:5005/swagger`
+- **Health Check:** `http://localhost:5005/health`
+- **RabbitMQ Management:** `http://localhost:15672` *(hoặc cổng đã đổi tự động như `15673`, tài khoản `guest` / `guest`)*
 
-Yêu cầu: đã cài và bật **Docker Desktop for Windows**.
+### Chạy thủ công bằng dòng lệnh Docker
 
-1. **Khởi chạy toàn bộ hệ thống:** nhấp đúp tệp `start-windows.bat` (hoặc chạy trong Command Prompt). Script tự chuyển vào thư mục gốc dự án (an toàn với đường dẫn tiếng Việt có dấu cách), tự kiểm tra các cổng đang bận trên máy Windows (ví dụ `5672`/`15672` nếu trùng container khác) và tự động đổi sang cổng trống, build tuần tự từng service rồi khởi động 5 dịch vụ chính, chờ `/health` sẵn sàng trước khi mở trình duyệt.
-2. **Mở ứng dụng dòng lệnh Console Client:** nhấp đúp `run-console-windows.bat`. Script tự kiểm tra `.NET 10 SDK`; nếu máy chưa cài SDK thì tự chạy container `console-client` với cờ `--no-deps` để không ảnh hưởng các cổng đã được gán lại.
-3. **Dừng hệ thống:** nhấp đúp `stop-windows.bat` (giữ lại volume dữ liệu; dùng `docker compose down -v` nếu cần xóa sạch dữ liệu khởi tạo lại từ đầu).
-
-Các địa chỉ mặc định khi không trùng cổng (có thể tùy chỉnh qua tệp `.env` tham khảo từ [.env.example](./.env.example)):
-- Giao diện Web: `http://localhost:8088`
-- Swagger UI: `http://localhost:5005/swagger`
-- Health Check: `http://localhost:5005/health`
-- RabbitMQ Management: `http://localhost:15672` (tài khoản `guest` / `guest`)
-- Tài khoản Thủ thư mặc định (`StaffAuth`): `thuthu` / `123456`
-
-Nếu chạy thủ công bằng dòng lệnh trên Windows trong thư mục có dấu tiếng Việt:
-```bash
+```powershell
 docker compose build library-api
 docker compose build reservation-worker
 docker compose build web-client
 docker compose up -d
 ```
-*(Ghi chú: Docker Desktop Buildx trên Windows có thể báo lỗi header gRPC `x-docker-expose-session-sharedkey` nếu chạy `docker compose up -d --build` song song trong thư mục chứa ký tự không phải ASCII. Build tuần tự từng service như trên hoặc dùng `start-windows.bat` sẽ tránh hoàn toàn lỗi này và tiết kiệm RAM WSL2.)*
 
-### Cách 2: Chạy trực tiếp trên Windows với .NET 10 SDK (không cần Docker)
-
-Yêu cầu: máy đã cài **.NET 10 SDK**.
-- Nhấp đúp `start-windows-local.bat`. Script sẽ biên dịch solution một lần, tạo tệp CSDL SQLite WAL tại `.localdata\library.db`, mở 3 cửa sổ cho `Library.API`, `Library.Worker` và `Library.WebClient`. Khi không có RabbitMQ chạy cục bộ, Worker tự động duyệt các đơn `Pending` qua vòng quét dự phòng mỗi ~3 giây.
+*(Ghi chú: Trên Windows, nếu thư mục dự án chứa dấu tiếng Việt, build tuần tự từng service như trên hoặc dùng `start-windows.bat` sẽ tránh lỗi header gRPC `x-docker-expose-session-sharedkey` của Docker Buildx và tiết kiệm RAM WSL2.)*
 
 ---
 
-## 5. Đặc tả RESTful API (26 endpoints)
+<a id="danh-sach-api"></a>
+## 5. Danh sách API (26 endpoints)
+
+### 5 API tối thiểu theo Đề tài 20
+
+| Phương thức | Endpoint | Mô tả | Mã HTTP |
+| :---: | :--- | :--- | :---: |
+| `GET` | `/books` | Danh sách sách (`?search=&availableOnly=&page=&pageSize=`, header `X-Total-Count`) | `200` |
+| `GET` | `/books/{id}` | Chi tiết sách, số bản khả dụng và danh sách phiếu đang giữ/mượn | `200`, `404` |
+| `POST` | `/reservations` | Tạo phiếu `Pending` + Outbox + RabbitMQ (hỗ trợ `Idempotency-Key`, Rate Limit) | `202`, `200`, `400`, `404`, `429` |
+| `GET` | `/reservations/{id}` | Tra cứu trạng thái, 4 mốc thời gian, hạn giữ/trả và `auditTrail` của phiếu | `200`, `404` |
+| `GET` | `/users/{userId}/reservations` | Danh sách sách đang đặt/mượn (`?activeOnly=true`) hoặc lọc theo `status` | `200`, `400`, `404` |
+
+<details>
+<summary><strong>Xem đầy đủ 21 API vận hành, giám sát, xác thực &amp; báo cáo</strong></summary>
 
 | Nhóm | Phương thức | Endpoint | Quyền | Mô tả | Mã HTTP |
 | :--- | :---: | :--- | :---: | :--- | :---: |
-| Sách | `GET` | `/books` | Công khai | Danh sách sách (`?search=&availableOnly=&page=&pageSize=`, header `X-Total-Count`) | `200` |
-| Sách | `GET` | `/books/{id}` | Công khai | Chi tiết sách, số bản khả dụng và danh sách phiếu đang giữ/mượn | `200`, `404` |
 | Sách | `POST` | `/books` | Thủ thư | Thêm đầu sách mới | `201`, `400`, `401` |
 | Sách | `PUT` | `/books/{id}` | Thủ thư | Cập nhật thông tin / điều chỉnh `TotalCopies` theo delta nguyên tử | `200`, `400`, `401`, `404`, `409` |
-| Đặt mượn | `POST` | `/reservations` | Công khai | Tạo đơn `Pending` + Outbox + RabbitMQ (hỗ trợ `Idempotency-Key`, Rate Limit) | `202`, `200`, `400`, `404`, `429` |
 | Đặt mượn | `GET` | `/reservations` | Công khai | Danh sách toàn bộ phiếu (`?status=&search=&page=&pageSize=`, `X-Total-Count`) | `200`, `400` |
-| Đặt mượn | `GET` | `/reservations/{id}` | Công khai | Trạng thái phiếu, 4 mốc thời gian, hạn giữ/hạn trả, `auditTrail` | `200`, `404` |
 | Đặt mượn | `PUT` | `/reservations/{id}/status` | Thủ thư | Chuyển sang `Borrowed` (hạn trả 14 ngày) hoặc `Returned` (hoàn kho `+1`) | `200`, `400`, `401`, `404` |
-| Đặt mượn | `POST` | `/reservations/{id}/cancel` | Công khai | Hủy phiếu đang `Pending` hoặc `Reserved` (hoàn `+1` nếu đã giữ) | `200`, `400`, `404` |
+| Đặt mượn | `POST` | `/reservations/{id}/cancel` | Công khai | Hủy phiếu đang `Pending` hoặc `Reserved` (hoàn `+1` nếu đã giữ chỗ) | `200`, `400`, `404` |
 | Xuất file | `GET` | `/reservations/export.csv` | Thủ thư | Xuất danh sách phiếu định dạng CSV UTF-8 BOM cho Excel | `200`, `401` |
 | Bạn đọc | `GET` | `/users` | Công khai | Danh sách thẻ bạn đọc | `200` |
 | Bạn đọc | `POST` | `/users` | Công khai | Đăng ký bạn đọc mới (kiểm tra trùng email) | `201`, `400`, `409` |
-| Bạn đọc | `GET` | `/users/{userId}/reservations` | Công khai | Sách đang đặt/mượn (`?activeOnly=true`) hoặc lọc theo `status` | `200`, `400`, `404` |
 | Xác thực | `POST` | `/auth/login` | Công khai | Đăng nhập thủ thư, trả Bearer Token HMAC-SHA256 (Rate Limit 15/phút) | `200`, `401`, `429` |
 | Xác thực | `GET` | `/auth/me` | Thủ thư | Kiểm tra tính hợp lệ của Bearer Token hiện tại | `200`, `401` |
 | Trực tiếp | `GET` | `/events/stream` | Công khai | Kênh Server-Sent Events (`text/event-stream`, heartbeat 15s) | `200` |
@@ -128,25 +207,34 @@ Yêu cầu: máy đã cài **.NET 10 SDK**.
 | Xuất file | `GET` | `/audit-logs/export.csv` | Thủ thư | Xuất nhật ký xử lý CSV UTF-8 BOM (`?take=` tối đa 1000) | `200`, `401` |
 | Kiểm thử | `POST` | `/diagnostics/republish/{reservationId}` | Thủ thư | Phát lặp lại bản tin của phiếu đã xử lý (kiểm thử Idempotent Consumer) | `200`, `401`, `404`, `503` |
 | Kiểm thử | `POST` | `/diagnostics/poison-message` | Thủ thư | Gửi gói tin JSON hỏng định dạng để kiểm thử định tuyến vào DLQ | `200`, `401`, `503` |
-| Kiểm thử | `POST` | `/diagnostics/replay-dlq` | Thủ thư | Đọc tối đa `maxCount` (`1..100`) tin từ DLQ và phát lại vào hàng đợi chính | `200`, `400`, `401`, `503` |
+| Kiểm thử | `POST` | `/diagnostics/replay-dlq` | Thủ thư | Đọc tối đa `maxCount` (`1..100`) tin từ DLQ và phát lại về hàng đợi chính | `200`, `400`, `401`, `503` |
+
+</details>
 
 ---
 
-## 6. Kiểm thử tự động
+<a id="kiem-thu"></a>
+## 6. Kiểm thử tự động (33 xUnit Tests)
 
-Chạy toàn bộ build (coi cảnh báo là lỗi) và 33 test tự động bằng xUnit:
+Toàn bộ solution biên dịch sạch **0 Warnings / 0 Errors** với cờ `/warnaserror` (tự động kiểm tra trên GitHub Actions tại [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)):
 
 ```bash
 dotnet build LibraryDistributedSystem.slnx --configuration Release /warnaserror
 dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --verbosity normal
 ```
 
-Các nhóm kiểm thử trong `tests/Library.Tests/`:
-- `ReservationProcessingTests.cs` (11 test): nghiệp vụ lõi của `ReservationService` (duyệt, từ chối, Idempotent Consumer, các chuyển đổi trạng thái, hủy hoàn kho, ghi nhận AuditLog).
-- `SqliteConcurrencyTests.cs` (7 test): kiểm thử tranh chấp song song thực tế bằng `Task.WhenAll` trên SQLite (10 luồng tranh chấp 1 bản sách, hủy song song với Worker duyệt, trả sách hai lần đồng thời, hủy hai lần đồng thời, thu hồi phiếu quá hạn giữ `ExpireStaleHoldsAsync`, khởi tạo seed đồng thời).
-- `LibraryApiIntegrationTests.cs` (6 test): kiểm thử tích hợp qua `WebApplicationFactory<Program>` cho 5 API bắt buộc, phân quyền `401`/Bearer Token, Health Check `200`/`503`, kiểm tra đầu vào và chuẩn hóa `X-Correlation-ID`.
-- `DistributedFeaturesTests.cs` (6 test): kiểm thử `Idempotency-Key` replay, lưu `OutboxMessage` khi RabbitMQ tắt, `/metrics` và `/metrics/summary`, xuất CSV UTF-8 BOM + chống formula injection, Rate Limiting `429` và kết nối SSE `/events/stream`.
-- `WorkerHelpersTests.cs` (3 test): đọc header `x-retry-count`, cắt giới hạn độ dài thông điệp audit và chuẩn hóa `CorrelationId`.
+<details>
+<summary><strong>Chi tiết 33 kịch bản kiểm thử trong <code>tests/Library.Tests/</code></strong></summary>
+
+| Tệp kiểm thử | Số test | Phạm vi kiểm chứng |
+| :--- | :---: | :--- |
+| `ReservationProcessingTests.cs` | 11 | Nghiệp vụ lõi `ReservationService`: duyệt, từ chối, Idempotent Consumer, chuyển trạng thái `Borrowed`/`Returned`, hủy hoàn kho, ghi `AuditLog` |
+| `SqliteConcurrencyTests.cs` | 7 | Tranh chấp song song thực tế bằng `Task.WhenAll` trên SQLite WAL: 10 luồng đặt 1 bản sách, hủy song song Worker duyệt, trả/hủy đúp đồng thời, thu hồi quá hạn giữ `ExpireStaleHoldsAsync`, seed đồng thời |
+| `LibraryApiIntegrationTests.cs` | 6 | Kiểm thử tích hợp qua `WebApplicationFactory<Program>`: 5 API bắt buộc, phân quyền `401`/Bearer Token, Health Check `200`/`503`, chuẩn hóa `X-Correlation-ID` |
+| `DistributedFeaturesTests.cs` | 6 | `Idempotency-Key` replay (`202` → `200`), lưu `OutboxMessage` khi RabbitMQ tắt, `/metrics` & `/metrics/summary`, xuất CSV UTF-8 BOM chống formula injection, Rate Limiting `429`, luồng SSE `/events/stream` |
+| `WorkerHelpersTests.cs` | 3 | Đọc header `x-retry-count`, cắt giới hạn độ dài thông điệp audit và chuẩn hóa `CorrelationId` |
+
+</details>
 
 ---
 
@@ -154,28 +242,40 @@ Các nhóm kiểm thử trong `tests/Library.Tests/`:
 
 ```text
 .
-├── .github/workflows/ci.yml              # CI tự động build /warnaserror, chạy 33 test và kiểm tra Compose
-├── .editorconfig                         # Quy ước code style C# / .NET 10
+├── .github/workflows/ci.yml              # CI build /warnaserror, chạy 33 xUnit tests và kiểm tra Compose
+├── .editorconfig                         # Quy ước định dạng mã nguồn C# / .NET 10
 ├── .dockerignore                         # Loại trừ bin/, obj/, .git/, .localdata/ khi build image
 ├── .env.example                          # Mẫu biến môi trường cổng host và tài khoản thủ thư
-├── docker-compose.yml                    # Điều phối 6 dịch vụ, log rotation và giới hạn RAM
-├── LibraryDistributedSystem.slnx         # Solution .NET 10
+├── docker-compose.yml                    # Điều phối 6 dịch vụ, log rotation và giới hạn bộ nhớ
+├── LibraryDistributedSystem.slnx         # Solution .NET 10 (7 project)
 ├── src/
-│   ├── Library.Domain/                   # Các thực thể: Book, User, Reservation, OutboxMessage, AuditLog
-│   ├── Library.Infrastructure/           # EF Core (Postgres & SQLite WAL), Atomic SQL, RabbitMQ Confirms
-│   ├── Library.API/                      # Minimal API (26 endpoints), SSE, Metrics, Rate Limiter, Auth
-│   ├── Library.Worker/                   # Consumer RabbitMQ, Outbox Relay, Hold Expiry Sweeper, DLQ
-│   ├── Library.WebClient/                # Reverse Proxy (REST/CSV/SSE) và giao diện Web (HTML/CSS/JS)
+│   ├── Library.Domain/                   # Thực thể nghiệp vụ: Book, User, Reservation, OutboxMessage, AuditLog
+│   ├── Library.Infrastructure/           # EF Core (PostgreSQL & SQLite WAL), Atomic SQL, RabbitMQ Confirms
+│   ├── Library.API/                      # Minimal API (26 endpoints), SSE, Metrics, Rate Limiter, Bearer Auth
+│   ├── Library.Worker/                   # Consumer RabbitMQ, Outbox Relay, Hold Expiry Sweeper, Retry & DLQ
+│   ├── Library.WebClient/                # Reverse Proxy (REST/CSV/SSE) và giao diện Web (8 màn hình)
 │   └── Library.ConsoleClient/            # Ứng dụng dòng lệnh CLI (13 chức năng)
 ├── tests/Library.Tests/                  # 33 kiểm thử tự động (xUnit)
 ├── docs/
-│   ├── KICH-BAN-DEMO-BAO-VE.md           # Kịch bản demo 5-7 phút và 12 câu hỏi vấn đáp
-│   └── assets/architecture.svg           # Sơ đồ kiến trúc hệ thống
-├── start-windows.bat                     # Khởi chạy Docker trên Windows (tự xử lý trùng cổng)
-├── start-windows-local.bat               # Khởi chạy trực tiếp .NET 10 + SQLite không cần Docker
+│   ├── KICH-BAN-DEMO-BAO-VE.md           # Kịch bản trình bày 5–7 phút và 12 câu hỏi vấn đáp
+│   └── assets/                           # Banner, sơ đồ kiến trúc SVG và ảnh chụp giao diện thực tế
+├── start-windows.bat                     # Khởi chạy Docker 1-click trên Windows (tự đổi cổng trùng)
+├── start-windows-local.bat               # Khởi chạy thuần .NET 10 + SQLite không cần Docker
 ├── run-console-windows.bat               # Mở Console Client (Native .NET 10 hoặc Docker --no-deps)
 ├── stop-windows.bat                      # Dừng toàn bộ hệ thống Docker
 ├── 20-he-thong-thu-vien-dat-muon-sach.md
 ├── HUONG-DAN-CHUNG.md
 └── BAO-CAO-BAI-TAP-LON.md
 ```
+
+---
+
+<a id="tai-lieu"></a>
+## 8. Tài liệu nộp bài & bảo vệ
+
+| Tài liệu | Nội dung |
+| :--- | :--- |
+| [20-he-thong-thu-vien-dat-muon-sach.md](./20-he-thong-thu-vien-dat-muon-sach.md) | Đề bài gốc Đề tài 20: 8 chức năng chính, 5 trạng thái và 5 API tối thiểu |
+| [HUONG-DAN-CHUNG.md](./HUONG-DAN-CHUNG.md) | Quy định kỹ thuật chung, cấu trúc nộp bài và các điểm cộng mở rộng |
+| [BAO-CAO-BAI-TAP-LON.md](./BAO-CAO-BAI-TAP-LON.md) | Báo cáo bài tập lớn đầy đủ 5 chương (kiến trúc, CSDL, triển khai, kết quả kiểm thử, hạn chế) |
+| [docs/KICH-BAN-DEMO-BAO-VE.md](./docs/KICH-BAN-DEMO-BAO-VE.md) | Kịch bản demo trực tiếp 5–7 phút trước hội đồng và 12 câu hỏi vấn đáp kèm dẫn chứng mã nguồn |

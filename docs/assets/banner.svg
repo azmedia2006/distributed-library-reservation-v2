@@ -1,56 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 280" width="100%" height="100%" role="img" aria-label="Hệ thống Thư viện và Đặt mượn Sách Phân tán">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 276" width="100%" height="100%" role="img" aria-label="Hệ thống Thư viện và Đặt mượn sách Phân tán — Đề tài 20">
   <defs>
-    <linearGradient id="paperBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#f8fafc"/>
-      <stop offset="100%" stop-color="#f1f5f9"/>
+    <clipPath id="bannerClip">
+      <rect width="1120" height="276" rx="24" ry="24"/>
+    </clipPath>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#f7faff"/>
+      <stop offset="100%" stop-color="#eef3fc"/>
     </linearGradient>
-    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#cbd5e1" fill-opacity="0.7"/>
-    </pattern>
+    <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowIndigo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#1e3a8a" flood-opacity="0.12"/>
+    </filter>
   </defs>
 
-  <rect width="1120" height="280" rx="14" fill="url(#paperBg)"/>
-  <rect width="1120" height="280" rx="14" fill="url(#dotGrid)"/>
-  <rect x="1" y="1" width="1118" height="278" rx="13" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>
+  <g clip-path="url(#bannerClip)">
+    <rect width="1120" height="276" fill="url(#bgGrad)"/>
+    <circle cx="960" cy="40" r="220" fill="url(#glowBlue)"/>
+    <circle cx="140" cy="250" r="190" fill="url(#glowIndigo)"/>
+  </g>
+  <rect x="1" y="1" width="1118" height="274" rx="23" ry="23" fill="none" stroke="#dbe4f2" stroke-width="1.5"/>
 
-  <!-- Left Accent Bar -->
-  <rect x="0" y="38" width="5" height="204" rx="2.5" fill="#1e3a8a"/>
-
-  <!-- Top Academic Tag -->
-  <g transform="translate(52, 38)">
-    <rect width="332" height="26" rx="6" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
-    <text x="14" y="17.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#1e40af">
-      HỌC PHẦN: PHÁT TRIỂN ỨNG DỤNG PHÂN TÁN • ĐỀ TÀI 20
-    </text>
+  <!-- Top Brand Icon & Academic Tag -->
+  <g transform="translate(52, 34)">
+    <g filter="url(#softShadow)">
+      <rect width="46" height="46" rx="15" ry="15" fill="url(#brandGrad)"/>
+      <path d="M12 15h7a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3h-8zM34 15h-7a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h8z" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(60, 8)">
+      <rect width="346" height="30" rx="15" ry="15" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1"/>
+      <circle cx="16" cy="15" r="4" fill="#2563eb"/>
+      <text x="28" y="19.5" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#1d4ed8">
+        Đề tài 20 · Học phần Phát triển ứng dụng phân tán
+      </text>
+    </g>
   </g>
 
-  <!-- Title & Subtitle -->
-  <text x="52" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="33" font-weight="700" fill="#0f172a" letter-spacing="-0.6">
-    Hệ Thống Thư Viện &amp; Đặt Mượn Sách Phân Tán
+  <!-- Main Heading & Subtitle -->
+  <text x="52" y="128" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="33" font-weight="700" fill="#0f172a" letter-spacing="-0.6">
+    Hệ thống Thư viện &amp; Đặt mượn sách Phân tán
   </text>
-  <text x="52" y="140" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="500" fill="#334155">
-    Xử lý hàng đợi bất đồng bộ với ASP.NET Core (.NET 10), RabbitMQ, Background Worker &amp; PostgreSQL 16
-  </text>
-  <text x="52" y="168" font-family="'Segoe UI', -apple-system, sans-serif" font-size="13.5" fill="#64748b">
-    Transactional Outbox • Atomic Conditional SQL chống Overbooking • Retry, DLQ, Replay &amp; SSE trực tiếp
+  <text x="52" y="160" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" font-size="15.5" font-weight="500" fill="#475569">
+    Kiến trúc xử lý bất đồng bộ với ASP.NET Core Minimal API, RabbitMQ, Background Worker &amp; PostgreSQL 16
   </text>
 
-  <!-- Bottom Key Metrics Strip -->
-  <g transform="translate(52, 196)">
-    <rect x="0" y="0" width="236" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="16" y="21" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#64748b">KIẾN TRÚC ĐÓNG GÓI</text>
-    <text x="16" y="40" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#0f172a">6 Docker Containers độc lập</text>
+  <!-- Bottom Feature Pills -->
+  <g transform="translate(52, 198)">
+    <!-- Pill 1 -->
+    <rect x="0" y="0" width="158" height="38" rx="19" ry="19" fill="#ffffff" stroke="#dbe4f2" stroke-width="1.2"/>
+    <circle cx="20" cy="19" r="4.5" fill="#2563eb"/>
+    <text x="33" y="23.5" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">.NET 10 · C# 14</text>
 
-    <rect x="252" y="0" width="246" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="268" y="21" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#64748b">GIAO TIẾP &amp; HÀNG ĐỢI</text>
-    <text x="268" y="40" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="700" fill="#c2410c">26 REST APIs + Outbox &amp; DLQ</text>
+    <!-- Pill 2 -->
+    <rect x="170" y="0" width="212" height="38" rx="19" ry="19" fill="#ffffff" stroke="#dbe4f2" stroke-width="1.2"/>
+    <circle cx="190" cy="19" r="4.5" fill="#f59e0b"/>
+    <text x="203" y="23.5" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Minimal API + RabbitMQ</text>
 
-    <rect x="514" y="0" width="248" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="530" y="21" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#64748b">TOÀN VẸN TỒN KHO</text>
-    <text x="530" y="40" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="700" fill="#15803d">Idempotent &amp; Atomic SQL Tx</text>
+    <!-- Pill 3 -->
+    <rect x="394" y="0" width="236" height="38" rx="19" ry="19" fill="#ffffff" stroke="#dbe4f2" stroke-width="1.2"/>
+    <circle cx="414" cy="19" r="4.5" fill="#10b981"/>
+    <text x="427" y="23.5" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">PostgreSQL 16 / SQLite WAL</text>
 
-    <rect x="778" y="0" width="238" height="52" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="794" y="21" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#64748b">KIỂM THỬ &amp; TRUY VẾT</text>
-    <text x="794" y="40" font-family="'Segoe UI', -apple-system, sans-serif" font-size="14" font-weight="700" fill="#1e3a8a">33 xUnit Tests + Correlation ID</text>
+    <!-- Pill 4 -->
+    <rect x="642" y="0" width="210" height="38" rx="19" ry="19" fill="#ffffff" stroke="#dbe4f2" stroke-width="1.2"/>
+    <circle cx="662" cy="19" r="4.5" fill="#4f46e5"/>
+    <text x="675" y="23.5" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">26 APIs · Outbox &amp; DLQ</text>
+
+    <!-- Pill 5 -->
+    <rect x="864" y="0" width="152" height="38" rx="19" ry="19" fill="#ffffff" stroke="#dbe4f2" stroke-width="1.2"/>
+    <circle cx="884" cy="19" r="4.5" fill="#059669"/>
+    <text x="897" y="23.5" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">33 xUnit Tests</text>
   </g>
 </svg>
