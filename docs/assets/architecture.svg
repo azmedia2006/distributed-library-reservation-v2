@@ -1,128 +1,131 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 440" width="100%" height="100%" role="img" aria-label="Sơ đồ kiến trúc hệ thống thư viện và đặt mượn sách phân tán">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 444" width="100%" height="100%" role="img" aria-label="Sơ đồ kiến trúc hệ thống thư viện và đặt mượn sách phân tán">
   <defs>
+    <filter id="cardShadow" x="-8%" y="-8%" width="116%" height="124%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#475569"/>
     </marker>
     <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#1e40af"/>
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#2563eb"/>
     </marker>
     <marker id="arrowWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b91c1c"/>
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#dc2626"/>
     </marker>
   </defs>
 
   <!-- Nền ngoài -->
-  <rect width="1160" height="440" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <rect width="1160" height="444" rx="22" ry="22" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
 
   <!-- Vùng mạng Docker -->
-  <rect x="24" y="22" width="1112" height="396" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="6 4"/>
-  <text x="42" y="46" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12" font-weight="600" fill="#475569">
+  <rect x="24" y="22" width="1112" height="400" rx="18" ry="18" fill="#f4f7fb" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="44" y="48" font-family="'Segoe UI', -apple-system, sans-serif" font-size="12" font-weight="600" fill="#475569">
     Docker Bridge Network (library_network) — Project: library-reservation-v2
   </text>
 
   <!-- Web Client -->
-  <g transform="translate(46, 84)">
-    <rect width="190" height="108" rx="8" fill="#ffffff" stroke="#1e40af" stroke-width="1.4"/>
-    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Library.WebClient</text>
-    <text x="14" y="43" font-family="Consolas, monospace" font-size="11" fill="#1e40af">Host ${WEB_PORT:-8088} → 8080</text>
-    <line x1="14" y1="54" x2="176" y2="54" stroke="#e2e8f0" stroke-width="1"/>
-    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Giao diện Web (8 màn hình)</text>
-    <text x="14" y="90" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Proxy REST, CSV &amp; SSE</text>
+  <g transform="translate(46, 84)" filter="url(#cardShadow)">
+    <rect width="190" height="108" rx="18" ry="18" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="16" y="26" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Library.WebClient</text>
+    <text x="16" y="44" font-family="Consolas, monospace" font-size="11" fill="#2563eb">Host ${WEB_PORT:-8088} → 8080</text>
+    <line x1="16" y1="55" x2="174" y2="55" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="16" y="73" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Giao diện Web (8 màn hình)</text>
+    <text x="16" y="91" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Proxy REST, CSV &amp; SSE</text>
   </g>
 
   <!-- Console Client -->
-  <g transform="translate(46, 238)">
-    <rect width="190" height="98" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
-    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Library.ConsoleClient</text>
-    <text x="14" y="43" font-family="Consolas, monospace" font-size="11" fill="#475569">.NET 10 CLI (profile: cli)</text>
-    <line x1="14" y1="54" x2="176" y2="54" stroke="#e2e8f0" stroke-width="1"/>
-    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• 13 chức năng tương tác</text>
-    <text x="14" y="88" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Burst Test &amp; Idempotency</text>
+  <g transform="translate(46, 238)" filter="url(#cardShadow)">
+    <rect width="190" height="98" rx="18" ry="18" fill="#ffffff" stroke="#64748b" stroke-width="1.3"/>
+    <text x="16" y="26" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0f172a">Library.ConsoleClient</text>
+    <text x="16" y="44" font-family="Consolas, monospace" font-size="11" fill="#475569">.NET 10 CLI (profile: cli)</text>
+    <line x1="16" y1="55" x2="174" y2="55" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="16" y="73" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• 13 chức năng tương tác</text>
+    <text x="16" y="89" font-family="'Segoe UI', sans-serif" font-size="11" fill="#475569">• Burst Test &amp; Idempotency</text>
   </g>
 
   <!-- Library API -->
-  <g transform="translate(294, 138)">
-    <rect width="212" height="144" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.5"/>
-    <text x="14" y="26" font-family="'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1e3a8a">Library.API</text>
-    <text x="14" y="44" font-family="Consolas, monospace" font-size="11" fill="#1e40af">Host ${API_PORT:-5005} → 5000</text>
-    <line x1="14" y1="55" x2="198" y2="55" stroke="#bfdbfe" stroke-width="1"/>
-    <text x="14" y="73" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• 26 Minimal API Endpoints</text>
-    <text x="14" y="90" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Idempotency-Key &amp; Outbox</text>
-    <text x="14" y="107" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Auth Bearer &amp; Rate Limit</text>
-    <text x="14" y="124" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• SSE Stream, Metrics, CSV</text>
+  <g transform="translate(294, 138)" filter="url(#cardShadow)">
+    <rect width="212" height="146" rx="18" ry="18" fill="#eef4ff" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="16" y="27" font-family="'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#1e3a8a">Library.API</text>
+    <text x="16" y="45" font-family="Consolas, monospace" font-size="11" fill="#2563eb">Host ${API_PORT:-5005} → 5000</text>
+    <line x1="16" y1="56" x2="196" y2="56" stroke="#c7d2fe" stroke-width="1"/>
+    <text x="16" y="74" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• 26 Minimal API Endpoints</text>
+    <text x="16" y="91" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Idempotency-Key &amp; Outbox</text>
+    <text x="16" y="108" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Auth Bearer &amp; Rate Limit</text>
+    <text x="16" y="125" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• SSE Stream, Metrics, CSV</text>
   </g>
 
   <!-- RabbitMQ Broker -->
-  <g transform="translate(612, 68)">
-    <rect width="224" height="114" rx="8" fill="#fff7ed" stroke="#d97706" stroke-width="1.4"/>
-    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#9a3412">RabbitMQ Broker</text>
-    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#b45309">AMQP :5672 / UI :15672</text>
-    <line x1="14" y1="54" x2="210" y2="54" stroke="#fed7aa" stroke-width="1"/>
-    <text x="14" y="72" font-family="Consolas, monospace" font-size="10.5" fill="#7c2d12">Ex: library.exchange</text>
-    <text x="14" y="88" font-family="Consolas, monospace" font-size="10.5" fill="#7c2d12">Q : library.reservations.queue</text>
-    <text x="14" y="104" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#9a3412">Publisher Confirms + Volume</text>
+  <g transform="translate(612, 68)" filter="url(#cardShadow)">
+    <rect width="224" height="114" rx="18" ry="18" fill="#fffbf0" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="16" y="26" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#9a3412">RabbitMQ Broker</text>
+    <text x="16" y="44" font-family="Consolas, monospace" font-size="10.5" fill="#b45309">AMQP :5672 / UI :15672</text>
+    <line x1="16" y1="55" x2="208" y2="55" stroke="#fde68a" stroke-width="1"/>
+    <text x="16" y="73" font-family="Consolas, monospace" font-size="10.5" fill="#7c2d12">Ex: library.exchange</text>
+    <text x="16" y="89" font-family="Consolas, monospace" font-size="10.5" fill="#7c2d12">Q : library.reservations.queue</text>
+    <text x="16" y="105" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#9a3412">Publisher Confirms + Volume</text>
   </g>
 
   <!-- Dead Letter Queue -->
-  <g transform="translate(910, 68)">
-    <rect width="204" height="114" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="4 3"/>
-    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#991b1b">Dead Letter Queue</text>
-    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#b91c1c">library.exchange.dlx</text>
-    <line x1="14" y1="54" x2="190" y2="54" stroke="#fecaca" stroke-width="1"/>
-    <text x="14" y="72" font-family="Consolas, monospace" font-size="10.5" fill="#7f1d1d">library.reservations.dlq</text>
-    <text x="14" y="89" font-family="'Segoe UI', sans-serif" font-size="11" fill="#7f1d1d">Cô lập lỗi JSON / quá 3 retry</text>
-    <text x="14" y="105" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#7f1d1d">Phát lại qua /diagnostics/replay-dlq</text>
+  <g transform="translate(910, 68)" filter="url(#cardShadow)">
+    <rect width="204" height="114" rx="18" ry="18" fill="#fff5f5" stroke="#ef4444" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="16" y="26" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#991b1b">Dead Letter Queue</text>
+    <text x="16" y="44" font-family="Consolas, monospace" font-size="10.5" fill="#b91c1c">library.exchange.dlx</text>
+    <line x1="16" y1="55" x2="188" y2="55" stroke="#fecaca" stroke-width="1"/>
+    <text x="16" y="73" font-family="Consolas, monospace" font-size="10.5" fill="#7f1d1d">library.reservations.dlq</text>
+    <text x="16" y="90" font-family="'Segoe UI', sans-serif" font-size="11" fill="#7f1d1d">Cô lập lỗi JSON / quá 3 retry</text>
+    <text x="16" y="106" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#7f1d1d">Phát lại qua /diagnostics/replay-dlq</text>
   </g>
 
   <!-- Database (PostgreSQL / SQLite) -->
-  <g transform="translate(612, 248)">
-    <rect width="224" height="138" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.4"/>
-    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#065f46">PostgreSQL 16 / SQLite WAL</text>
-    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#047857">library_db (5 bảng + CHECK)</text>
-    <line x1="14" y1="54" x2="210" y2="54" stroke="#a7f3d0" stroke-width="1"/>
-    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• Books, Users, Reservations</text>
-    <text x="14" y="89" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• OutboxMessages (Outbox)</text>
-    <text x="14" y="106" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• AuditLogs (Correlation ID)</text>
-    <text x="14" y="123" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#047857">Unique IdempotencyKey &amp; Email</text>
+  <g transform="translate(612, 248)" filter="url(#cardShadow)">
+    <rect width="224" height="140" rx="18" ry="18" fill="#f0fdf8" stroke="#10b981" stroke-width="1.5"/>
+    <text x="16" y="26" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#065f46">PostgreSQL 16 / SQLite WAL</text>
+    <text x="16" y="44" font-family="Consolas, monospace" font-size="10.5" fill="#047857">library_db (5 bảng + CHECK)</text>
+    <line x1="16" y1="55" x2="208" y2="55" stroke="#a7f3d0" stroke-width="1"/>
+    <text x="16" y="73" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• Books, Users, Reservations</text>
+    <text x="16" y="90" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• OutboxMessages (Outbox)</text>
+    <text x="16" y="107" font-family="'Segoe UI', sans-serif" font-size="11" fill="#064e3b">• AuditLogs (Correlation ID)</text>
+    <text x="16" y="124" font-family="'Segoe UI', sans-serif" font-size="10.5" fill="#047857">Unique IdempotencyKey &amp; Email</text>
   </g>
 
   <!-- Reservation Worker -->
-  <g transform="translate(910, 248)">
-    <rect width="204" height="138" rx="8" fill="#eff6ff" stroke="#1e40af" stroke-width="1.4"/>
-    <text x="14" y="25" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#1e3a8a">Library.Worker</text>
-    <text x="14" y="43" font-family="Consolas, monospace" font-size="10.5" fill="#1e40af">BackgroundService (Prefetch=1)</text>
-    <line x1="14" y1="54" x2="190" y2="54" stroke="#bfdbfe" stroke-width="1"/>
-    <text x="14" y="72" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Atomic SQL &amp; Idempotent</text>
-    <text x="14" y="89" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Retry lùi mũ (1s, 2s, 4s)</text>
-    <text x="14" y="106" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Outbox Relay / DB Sweep</text>
-    <text x="14" y="123" font-family="'Segoe UI', sans-serif" font-size="11" fill="#1e3a8a">• Tự thu hồi phiếu quá hạn giữ</text>
+  <g transform="translate(910, 248)" filter="url(#cardShadow)">
+    <rect width="204" height="140" rx="18" ry="18" fill="#f4f3ff" stroke="#6366f1" stroke-width="1.5"/>
+    <text x="16" y="26" font-family="'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#312e81">Library.Worker</text>
+    <text x="16" y="44" font-family="Consolas, monospace" font-size="10.5" fill="#4f46e5">BackgroundService (Prefetch=1)</text>
+    <line x1="16" y1="55" x2="188" y2="55" stroke="#c7d2fe" stroke-width="1"/>
+    <text x="16" y="73" font-family="'Segoe UI', sans-serif" font-size="11" fill="#312e81">• Atomic SQL &amp; Idempotent</text>
+    <text x="16" y="90" font-family="'Segoe UI', sans-serif" font-size="11" fill="#312e81">• Retry lùi mũ (1s, 2s, 4s)</text>
+    <text x="16" y="107" font-family="'Segoe UI', sans-serif" font-size="11" fill="#312e81">• Outbox Relay / DB Sweep</text>
+    <text x="16" y="124" font-family="'Segoe UI', sans-serif" font-size="11" fill="#312e81">• Tự thu hồi phiếu quá hạn giữ</text>
   </g>
 
   <!-- Kết nối Clients -> API -->
-  <path d="M 236 138 L 264 138 L 264 188 L 292 188" fill="none" stroke="#1e40af" stroke-width="1.5" marker-end="url(#arrowBlue)"/>
-  <path d="M 236 286 L 264 286 L 264 232 L 292 232" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <path d="M 236 138 L 264 138 L 264 188 L 292 188" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
+  <path d="M 236 286 L 264 286 L 264 232 L 292 232" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <!-- API -> RabbitMQ -->
-  <path d="M 506 176 L 610 132" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <rect x="510" y="114" width="96" height="20" rx="4" fill="#f8fafc"/>
+  <path d="M 506 176 L 610 132" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="508" y="113" width="100" height="22" rx="11" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
   <text x="558" y="128" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">2. Publish AMQP</text>
 
   <!-- API -> DB -->
-  <path d="M 506 244 L 610 296" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <rect x="498" y="284" width="110" height="20" rx="4" fill="#f8fafc"/>
+  <path d="M 506 244 L 610 296" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="496" y="283" width="114" height="22" rx="11" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
   <text x="553" y="298" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">1. Pending + Outbox</text>
 
   <!-- RabbitMQ -> Worker -->
-  <path d="M 768 182 L 944 246" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <rect x="786" y="204" width="102" height="20" rx="4" fill="#f8fafc"/>
+  <path d="M 768 182 L 944 246" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="784" y="203" width="106" height="22" rx="11" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
   <text x="837" y="218" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">3. Consume AMQP</text>
 
   <!-- Worker -> DLQ -->
-  <path d="M 1012 248 L 1012 184" fill="none" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrowWarn)"/>
-  <text x="1020" y="220" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#b91c1c">Reject → DLQ</text>
+  <path d="M 1012 248 L 1012 184" fill="none" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrowWarn)"/>
+  <text x="1022" y="220" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#dc2626">Reject → DLQ</text>
 
   <!-- Worker <-> DB -->
-  <path d="M 910 318 L 838 318" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <text x="873" y="309" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">4. Duyệt kho</text>
+  <path d="M 910 318 L 838 318" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="873" y="308" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#334155">4. Duyệt kho</text>
   <text x="873" y="335" text-anchor="middle" font-family="'Segoe UI', sans-serif" font-size="10" fill="#475569">&amp; Outbox Relay</text>
 </svg>

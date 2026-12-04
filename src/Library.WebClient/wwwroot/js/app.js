@@ -839,7 +839,7 @@ const app = {
             </div>
           </div>
 
-          <div style="font-size:12px;color:var(--text-secondary);background:var(--bg-surface);padding:9px 11px;border-radius:8px;border:1px solid var(--border);">
+          <div style="font-size:12px;color:var(--text-secondary);background:var(--bg-subtle);padding:11px 14px;border-radius:16px;border:1px solid var(--border);">
             <div>Điện thoại: <strong>${esc(m.phoneNumber || '—')}</strong></div>
             <div class="mono" style="color:var(--text-muted);margin-top:3px;word-break:break-all;">${esc(m.id)}</div>
           </div>
@@ -1215,15 +1215,15 @@ const app = {
           </p>
 
           <div class="num" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0;">
-            <div style="border:1px solid var(--border);border-radius:9px;padding:12px;background:var(--bg-subtle);">
+            <div style="border:1px solid var(--border);border-radius:16px;padding:13px;background:var(--bg-subtle);">
               <div style="font-size:11px;color:var(--text-muted);">Khả dụng</div>
               <div style="font-size:19px;font-weight:700;color:var(--emerald-text);margin-top:2px;">${b.availableCopies}/${b.totalCopies}</div>
             </div>
-            <div style="border:1px solid var(--border);border-radius:9px;padding:12px;background:var(--bg-subtle);">
+            <div style="border:1px solid var(--border);border-radius:16px;padding:13px;background:var(--bg-subtle);">
               <div style="font-size:11px;color:var(--text-muted);">Đang giữ chỗ</div>
               <div style="font-size:19px;font-weight:700;margin-top:2px;">${b.reservedCount ?? 0}</div>
             </div>
-            <div style="border:1px solid var(--border);border-radius:9px;padding:12px;background:var(--bg-subtle);">
+            <div style="border:1px solid var(--border);border-radius:16px;padding:13px;background:var(--bg-subtle);">
               <div style="font-size:11px;color:var(--text-muted);">Đang mượn</div>
               <div style="font-size:19px;font-weight:700;margin-top:2px;">${b.borrowedCount ?? 0}</div>
             </div>
@@ -1234,7 +1234,7 @@ const app = {
             ${holdersHtml}
           </div>
 
-          <div style="border:1px solid var(--border);border-radius:10px;padding:14px;margin-top:16px;background:var(--bg-subtle);">
+          <div style="border:1px solid var(--border);border-radius:18px;padding:16px;margin-top:16px;background:var(--bg-subtle);">
             <label for="editCopiesInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:8px;">
               Điều chỉnh tổng số bản lưu kho (Thủ thư)
             </label>
@@ -1790,7 +1790,7 @@ const app = {
             ${d.idempotencyKey ? `<button class="chip" data-copy-value="${esc(d.idempotencyKey)}" data-copy-label="Idempotency-Key">Idem: ${esc(d.idempotencyKey)}</button>` : ''}
           </div>
 
-          <div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);font-size:12.5px;">
+          <div style="margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--bg-subtle);border:1px solid var(--border);font-size:12.5px;">
             <strong>Ghi chú xử lý:</strong> ${esc(d.reasonMessage || 'Đang chờ Worker xử lý...')}
           </div>
 
@@ -1822,8 +1822,8 @@ const app = {
           </div>
 
           <div style="margin-top:18px;">
-            <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">Nhật ký xử lý riêng phiếu</div>
-            <div style="border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--bg-subtle);">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">Nhật ký xử lý riêng phiếu</div>
+            <div style="border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--bg-subtle);">
               ${trailHtml}
             </div>
           </div>
@@ -2001,13 +2001,13 @@ const app = {
 
       this.setLabOutput(`
         <div style="font-weight:700;margin-bottom:8px;">Kịch bản 2 — Chặn gửi trùng với khóa <code>${esc(sharedKey)}</code></div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
-          <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-surface);">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+          <div style="padding:12px 15px;border-radius:16px;border:1px solid var(--border);background:var(--bg-surface);">
             <div><strong>Lần gửi 1 (Tạo mới):</strong> HTTP <code>${r1.status}</code></div>
             <div class="mono" style="margin-top:4px;">ID: ${esc(d1.id || '—')}</div>
             <div>idempotencyReplayed: <code>${esc(String(d1.idempotencyReplayed ?? false))}</code></div>
           </div>
-          <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--emerald);background:var(--emerald-bg);">
+          <div style="padding:12px 15px;border-radius:16px;border:1px solid var(--emerald);background:var(--emerald-soft);">
             <div><strong>Lần gửi 2 (Gửi trùng):</strong> HTTP <code>${r2.status}</code></div>
             <div class="mono" style="margin-top:4px;">ID: ${esc(d2.id || '—')}</div>
             <div>Header <code>Idempotency-Replayed</code>: <strong>${esc(replayHeader)}</strong></div>
@@ -2130,7 +2130,7 @@ const app = {
       return;
     }
     if (!GUID_REGEX.test(id)) {
-      out.innerHTML = '<div class="empty-box" style="color:var(--rose-text);border:1px solid var(--rose);border-radius:10px;background:var(--rose-bg);">Định dạng mã phiếu không phải GUID hợp lệ.</div>';
+      out.innerHTML = '<div class="empty-box" style="color:var(--rose-text);border:1px solid var(--rose);border-radius:18px;background:var(--rose-soft);">Định dạng mã phiếu không phải GUID hợp lệ.</div>';
       return;
     }
 
@@ -2141,7 +2141,7 @@ const app = {
         const msg = res.status === 404
           ? extractErrorMessage(err, 'Không tìm thấy phiếu đặt mượn với mã GUID đã nhập.')
           : extractErrorMessage(err, `Không thể tra cứu phiếu (HTTP ${res.status}).`);
-        out.innerHTML = `<div class="empty-box" style="color:var(--rose-text);border:1px solid var(--rose);border-radius:10px;background:var(--rose-bg);">${esc(msg)}</div>`;
+        out.innerHTML = `<div class="empty-box" style="color:var(--rose-text);border:1px solid var(--rose);border-radius:18px;background:var(--rose-soft);">${esc(msg)}</div>`;
         return;
       }
 
@@ -2151,9 +2151,9 @@ const app = {
         ? `
           <div style="margin-top:16px;">
             <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Nhật ký xử lý xuyên dịch vụ</div>
-            <div style="border:1px solid var(--border);border-radius:9px;overflow:hidden;">
+            <div style="border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--bg-surface);">
               ${d.auditTrail.map(a => `
-                <div style="padding:9px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12.5px;">
+                <div style="padding:10px 14px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12.5px;">
                   <div>
                     <span class="service-tag ${a.serviceName === 'Library.Worker' ? 'worker' : ''}">${esc(a.serviceName)}</span>
                     <strong class="mono" style="margin:0 6px;">${esc(a.eventType)}</strong>
@@ -2168,7 +2168,7 @@ const app = {
         : '';
 
       out.innerHTML = `
-        <div style="border:1px solid var(--border);border-radius:12px;padding:20px;background:var(--bg-subtle);">
+        <div style="border:1px solid var(--border);border-radius:20px;padding:22px;background:var(--bg-subtle);">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--border);">
             <div>
               <h3 style="margin:0;font-size:16px;font-weight:700;">${esc(d.bookTitle)}</h3>
@@ -2226,7 +2226,7 @@ const app = {
         </div>
       `;
     } catch {
-      out.innerHTML = '<div class="empty-box" style="color:var(--rose-text);border:1px solid var(--rose);border-radius:10px;background:var(--rose-bg);">Không thể kết nối tới Library API.</div>';
+      out.innerHTML = '<div class="empty-box" style="color:var(--rose-text);border:1px solid var(--rose);border-radius:18px;background:var(--rose-soft);">Không thể kết nối tới Library API.</div>';
     }
   },
 
