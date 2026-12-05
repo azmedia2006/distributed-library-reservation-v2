@@ -782,9 +782,9 @@
               <span class="auth-gate-perk">Hàng đợi DLQ, Nhật ký &amp; CSV</span>
             </div>
             <div class="auth-gate-actions">
-              <button type="button" class="btn btn-primary" data-action="open-staff-login">
+              <a href="/login?next=dashboard" id="authGateLoginLink" class="btn btn-primary">
                 Đăng nhập Thủ thư (thuthu)
-              </button>
+              </a>
               <button type="button" class="btn btn-outline" data-nav="catalog">
                 Quay lại Cổng Bạn đọc
               </button>
@@ -868,34 +868,6 @@
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
         <button type="button" class="btn btn-outline" data-action="close-sheets">Hủy</button>
         <button type="submit" class="btn btn-primary">Tạo thẻ bạn đọc</button>
-      </div>
-    </form>
-  </aside>
-
-  <!-- Đăng nhập thủ thư -->
-  <aside class="sheet" id="staffSheet">
-    <div class="sheet-header">
-      <h3 class="surface-title">Đăng nhập thủ thư</h3>
-      <button class="btn btn-quiet btn-sm" data-action="close-sheets">Đóng</button>
-    </div>
-    <form class="sheet-body" id="staffLoginForm">
-      <p style="margin:0 0 16px;font-size:13px;color:var(--text-secondary);">
-        Đăng nhập để nhận Bearer Token (HMAC-SHA256) dùng cho thao tác quản lý kho sách, giao/trả sách, xuất Excel (.csv) và các công cụ kiểm thử DLQ.
-      </p>
-      <div class="form-group">
-        <label for="fStaffUser">Tài khoản thủ thư</label>
-        <input type="text" id="fStaffUser" class="text-input plain mono" autocomplete="username" placeholder="Nhập tài khoản thủ thư" required>
-      </div>
-      <div class="form-group">
-        <label for="fStaffPass">Mật khẩu</label>
-        <input type="password" id="fStaffPass" class="text-input plain mono" autocomplete="current-password" placeholder="Nhập mật khẩu" required>
-      </div>
-      <div style="font-size:12px;color:var(--text-muted);background:var(--bg-subtle);padding:12px 14px;border-radius:16px;border:1px solid var(--border);margin-bottom:18px;">
-        Tài khoản cấu hình mặc định trong <code>StaffAuth</code>: <code class="mono">thuthu</code> / <code class="mono">123456</code>
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button type="button" class="btn btn-outline" data-action="close-sheets">Hủy</button>
-        <button type="submit" class="btn btn-primary">Đăng nhập</button>
       </div>
     </form>
   </aside>

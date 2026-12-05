@@ -100,6 +100,15 @@ app.MapGet("/health", () => Results.Ok(new
 
 app.MapGet("/favicon.ico", () => Results.NoContent());
 
+app.MapGet("/login", (IWebHostEnvironment env) =>
+{
+    var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
+    var loginFile = Path.Combine(webRoot, "login.html");
+    return File.Exists(loginFile)
+        ? Results.File(loginFile, "text/html; charset=utf-8")
+        : Results.NotFound();
+});
+
 var api = app.MapGroup("/api");
 
 api.MapGet("/health", (HttpContext ctx, ApiProxyService proxy) =>

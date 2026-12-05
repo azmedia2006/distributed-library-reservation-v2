@@ -31,7 +31,7 @@ const state = {
   manageStatus: '',
   auditService: '',
   staffToken: localStorage.getItem('lib_staff_token') || '',
-  staffName: localStorage.getItem('lib_staff_name') || '',
+  staffName: localStorage.getItem('lib_staff_name') || localStorage.getItem('lib_staff_user') || '',
   theme: localStorage.getItem('lib_theme') || 'light',
   sidebarCollapsed: localStorage.getItem('lib_sidebar_collapsed') === '1',
   members: [],
@@ -273,6 +273,20 @@ const app = {
     return Boolean(state.staffToken);
   },
 
+  normalizeViewName(raw) {
+    const cleaned = String(raw || '').trim().toLowerCase();
+    const mapped = cleaned === 'lab' ? 'labs' : cleaned;
+    return VIEW_META[mapped] ? mapped : null;
+  },
+
+  goToLogin(nextView, { expired = false } = {}) {
+    const safeNext = this.normalizeViewName(nextView) || 'dashboard';
+    const qs = new URLSearchParams({ next: safeNext });
+    if (expired) qs.set('expired', '1');
+    this.disconnectSse(false);
+    window.location.href = `/login?${qs.toString()}`;
+  },
+
   syncAuthUi() {
     document.getElementById('appShell')?.classList.toggle('is-staff', this.isStaff());
     this.renderStaffPill();
@@ -303,6 +317,8 @@ const app = {
       state.pendingAdminView = resolved;
       state.activeView = 'auth-gate';
       setText('authGateTarget', `Bạn đang mở: ${VIEW_META[resolved].page}`);
+      const loginLink = document.getElementById('authGateLoginLink');
+      if (loginLink) loginLink.setAttribute('href', `/login?next=${encodeURIComponent(resolved)}`);
       document.getElementById('pane-auth-gate')?.classList.add('active');
       return;
     }
@@ -324,9 +340,6 @@ const app = {
     this.closeCommandPalette();
     document.getElementById('overlay')?.classList.add('open');
     document.getElementById(id)?.classList.add('open');
-    if (id === 'staffSheet') {
-      setTimeout(() => document.getElementById('fStaffUser')?.focus(), 80);
-    }
   },
 
   closeSheets() {
@@ -411,6 +424,7 @@ const app = {
     state.pendingAdminView = null;
     localStorage.removeItem('lib_staff_token');
     localStorage.removeItem('lib_staff_name');
+    localStorage.removeItem('lib_staff_user');
     state.recentOrders = [...state.userLoans].slice(0, 6);
     const manageBody = document.getElementById('manageTableBody');
     if (manageBody) manageBody.innerHTML = '<tr><td colspan="7" class="empty-box">Vui lòng đăng nhập Thủ thư để xem danh sách phiếu.</td></tr>';
@@ -431,15 +445,16 @@ const app = {
     } else {
       btn.classList.remove('logged-in');
       btn.textContent = 'Đăng nhập thủ thư';
-      btn.title = 'Đăng nhập quyền Thủ thư trực quầy';
+      btn.title = 'Mở trang đăng nhập quyền Thủ thư (/login)';
     }
   },
 
-  handleHttpRejection(res, data, unauthFallback) {
+  handleHttpRejection(res, data) {
     if (res.status === 401) {
-      if (state.staffToken) this.clearStaffSession();
-      notify(esc(extractErrorMessage(data, unauthFallback || 'Thao tác này yêu cầu đăng nhập tài khoản Thủ thư.')), true);
-      this.openSheet('staffSheet');
+      const wasStaff = Boolean(state.staffToken);
+      const returnView = state.pendingAdminView || this.normalizeViewName(state.activeView) || 'dashboard';
+      this.clearStaffSession();
+      this.goToLogin(returnView, { expired: wasStaff });
       return true;
     }
 
@@ -456,9 +471,10 @@ const app = {
   async validateStoredSession() {
     if (!state.staffToken) {
       this.syncAuthUi();
-      return;
+      return 'anonymous';
     }
 
+    let result = 'offline';
     try {
       const res = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
       if (res.ok) {
@@ -466,16 +482,19 @@ const app = {
         if (data.username) {
           state.staffName = data.username;
           localStorage.setItem('lib_staff_name', data.username);
+          localStorage.setItem('lib_staff_user', data.username);
         }
+        result = 'valid';
       } else if (res.status === 401) {
         this.clearStaffSession();
-        notify('Phiên đăng nhập thủ thư đã hết hạn, vui lòng đăng nhập lại khi thao tác quản trị.');
+        result = 'expired';
       }
     } catch {
       // Giữ trạng thái giao diện khi API tạm gián đoạn.
     } finally {
       this.syncAuthUi();
     }
+    return result;
   },
 
   handleStaffClick() {
@@ -485,44 +504,7 @@ const app = {
       this.switchView('catalog');
       notify('Đã đăng xuất — chuyển về <strong>Cổng Bạn đọc</strong>.');
     } else {
-      this.openSheet('staffSheet');
-    }
-  },
-
-  async submitStaffLogin(ev) {
-    ev.preventDefault();
-    const username = document.getElementById('fStaffUser')?.value.trim() || '';
-    const password = document.getElementById('fStaffPass')?.value || '';
-
-    try {
-      const res = await fetch(`${API_BASE}/auth/login`, {
-        method: 'POST',
-        headers: requestHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 429) {
-        this.handleHttpRejection(res, data);
-        return;
-      }
-      if (!res.ok) {
-        notify(esc(extractErrorMessage(data, 'Tài khoản hoặc mật khẩu thủ thư không chính xác.')), true);
-        return;
-      }
-
-      state.staffToken = data.token;
-      state.staffName = data.username || username;
-      localStorage.setItem('lib_staff_token', data.token);
-      localStorage.setItem('lib_staff_name', state.staffName);
-      const passEl = document.getElementById('fStaffPass');
-      if (passEl) passEl.value = '';
-      const targetView = state.pendingAdminView || (state.activeView === 'auth-gate' ? 'dashboard' : state.activeView);
-      this.syncAuthUi();
-      this.closeSheets();
-      notify(`Đã xác thực tài khoản <strong>${esc(data.displayName || state.staffName)}</strong> — mở khóa Khu Quản trị Thủ thư.`);
-      this.switchView(targetView || 'dashboard');
-    } catch {
-      notify('Không thể kết nối tới Library API để đăng nhập thủ thư.', true);
+      this.goToLogin(state.pendingAdminView || 'dashboard');
     }
   },
 
@@ -766,7 +748,7 @@ const app = {
       const res = await fetch(`${API_BASE}/audit-logs?limit=7`, { headers: authHeaders() });
       if (res.status === 401) {
         this.clearStaffSession();
-        this.switchView('dashboard');
+        this.goToLogin('dashboard', { expired: true });
         return;
       }
       if (!res.ok) throw new Error();
@@ -1807,7 +1789,6 @@ const app = {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         if (this.handleHttpRejection(res, err, 'Xem danh sách toàn bộ phiếu đặt mượn yêu cầu quyền Thủ thư.')) {
-          this.switchView('manage');
           return;
         }
         throw new Error(extractErrorMessage(err, 'Không tải được danh sách phiếu đặt mượn.'));
@@ -2004,7 +1985,6 @@ const app = {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         if (this.handleHttpRejection(res, err, 'Xem nhật ký xử lý hệ thống yêu cầu quyền Thủ thư.')) {
-          this.switchView('audit');
           return;
         }
         throw new Error(extractErrorMessage(err, 'Không tải được nhật ký xử lý.'));
@@ -2656,7 +2636,6 @@ const app = {
 
     document.getElementById('bookForm')?.addEventListener('submit', e => this.submitBook(e));
     document.getElementById('memberForm')?.addEventListener('submit', e => this.submitMember(e));
-    document.getElementById('staffLoginForm')?.addEventListener('submit', e => this.submitStaffLogin(e));
     document.getElementById('lookupForm')?.addEventListener('submit', e => this.lookupOrder(e));
 
     const cmdInput = document.getElementById('cmdInput');
@@ -2721,7 +2700,6 @@ const app = {
       if (actionEl) {
         const act = actionEl.getAttribute('data-action');
         if (act === 'close-sheets') this.closeSheets();
-        else if (act === 'open-staff-login') this.openSheet('staffSheet');
         else if (act === 'open-book-sheet') this.openSheet('bookSheet');
         else if (act === 'open-member-sheet') this.openSheet('memberSheet');
         else if (act === 'focus-reader-loans') this.focusReaderLoans();
@@ -2876,14 +2854,37 @@ const app = {
     this.applySidebar();
     this.renderPipelineTracker();
     this.bindEvents();
-    await this.validateStoredSession();
+
+    const params = new URLSearchParams(window.location.search);
+    const hasViewParam = params.has('view');
+    const requestedView = this.normalizeViewName(params.get('view'));
+    if (hasViewParam && window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState(null, '', '/');
+    }
+
+    const sessionState = await this.validateStoredSession();
+    if (sessionState === 'expired') {
+      if (requestedView && ADMIN_VIEWS.has(requestedView)) {
+        this.goToLogin(requestedView, { expired: true });
+        return;
+      }
+      notify('Phiên đăng nhập thủ thư đã hết hạn, vui lòng đăng nhập lại khi thao tác quản trị.');
+    }
+
     await Promise.all([this.loadMembers(), this.loadTelemetry()]);
-    if (this.isStaff()) {
+
+    if (requestedView) {
+      this.switchView(requestedView);
+      if (requestedView !== 'catalog') {
+        this.loadBooks();
+      }
+    } else if (this.isStaff()) {
       this.switchView('dashboard');
       this.loadBooks();
     } else {
       this.switchView('catalog');
     }
+
     this.connectSse();
   }
 };

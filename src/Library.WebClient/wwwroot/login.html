@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đăng nhập Thủ thư — Thư viện Phân tán (.NET 10)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e40af'/%3E%3Cpath d='M7 9h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H7zM25 9h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="login-body">
+  <header class="login-topbar">
+    <a href="/" class="login-brand" title="Quay lại Cổng Bạn đọc">
+      <div class="brand-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+        </svg>
+      </div>
+      <div class="brand-info">
+        <div class="brand-name">Thư viện Phân tán</div>
+        <div class="brand-sub">Đề tài 20 · Đặt mượn sách (.NET 10)</div>
+      </div>
+    </a>
+
+    <button type="button" class="login-theme-btn" id="loginThemeBtn" title="Chuyển chế độ Sáng / Tối">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="loginThemeIcon">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+      </svg>
+      <span id="loginThemeLabel">Chế độ Tối</span>
+    </button>
+  </header>
+
+  <main class="login-shell">
+    <section class="login-card" aria-labelledby="loginHeading">
+      <div class="login-emblem" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <rect x="9" y="11" width="6" height="5" rx="1.2"/>
+          <path d="M10.2 11V9.5a1.8 1.8 0 0 1 3.6 0V11"/>
+        </svg>
+      </div>
+
+      <span class="badge badge-Reserved login-target-badge" id="loginTargetBadge">Khu Quản trị Thủ thư</span>
+
+      <h1 class="login-title" id="loginHeading">Đăng nhập Thủ thư</h1>
+      <p class="login-subtitle">
+        Xác thực tài khoản quản trị (Bearer Token HMAC-SHA256) để truy cập màn hình giám sát hệ thống phân tán, quản lý kho sách, giao/nhận trả sách và phát lại DLQ.
+      </p>
+
+      <div class="login-alert" id="loginAlert" role="alert" hidden></div>
+
+      <form id="loginForm" class="login-form">
+        <div class="form-group">
+          <label for="loginUsername">Tên đăng nhập</label>
+          <input
+            type="text"
+            id="loginUsername"
+            name="username"
+            class="text-input plain mono login-input"
+            autocomplete="username"
+            autofocus
+            required
+            placeholder="Nhập tài khoản thủ thư">
+        </div>
+
+        <div class="form-group">
+          <label for="loginPassword">Mật khẩu</label>
+          <div class="password-field">
+            <input
+              type="password"
+              id="loginPassword"
+              name="password"
+              class="text-input plain mono login-input"
+              autocomplete="current-password"
+              required
+              placeholder="Nhập mật khẩu">
+            <button
+              type="button"
+              id="togglePasswordBtn"
+              class="password-toggle-btn"
+              aria-label="Hiện mật khẩu"
+              aria-pressed="false"
+              title="Hiện hoặc ẩn mật khẩu">
+              Hiện
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary login-submit-btn">
+          Đăng nhập vào Khu Quản trị
+        </button>
+      </form>
+
+      <div class="login-hint-box">
+        Tài khoản mặc định: <code class="mono">thuthu</code> / <code class="mono">123456</code> — cấu hình qua <code class="mono">StaffAuth</code>
+      </div>
+
+      <div class="login-back-row">
+        <a href="/" class="btn btn-outline login-back-btn">← Quay lại Cổng Bạn đọc</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/login.js"></script>
+</body>
+</html>

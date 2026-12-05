@@ -154,7 +154,8 @@ Schema định nghĩa trong [`src/Library.Infrastructure/LibraryDbContext.cs`](.
 
 | Thành phần | Địa chỉ truy cập (Localhost) | Tài khoản | Mật khẩu | Ghi chú |
 | :--- | :--- | :---: | :---: | :--- |
-| **Web Client** | [http://localhost:8088](http://localhost:8088) | `thuthu` | `123456` | Mặc định mở **Cổng Bạn đọc** (Danh mục sách & Tra cứu phiếu); **Khu Quản trị Thủ thư** (6 màn hình) khóa sau đăng nhập Thủ thư |
+| **Web Client (Cổng Bạn đọc)** | [http://localhost:8088](http://localhost:8088) | Công khai | — | Mặc định mở **Cổng Bạn đọc** (Danh mục sách & Tra cứu phiếu); 6 màn hình **Quản trị Thủ thư** khóa sau `/login` |
+| **Trang đăng nhập Thủ thư** | [http://localhost:8088/login](http://localhost:8088/login) | `thuthu` | `123456` | Trang đăng nhập riêng vào Khu Quản trị (hỗ trợ `?next=<view>`, tự chuyển nếu đã có phiên hợp lệ) |
 | **Swagger UI (API Docs)** | [http://localhost:5005/swagger](http://localhost:5005/swagger) | `thuthu` | `123456` | Gọi `POST /auth/login` lấy Bearer Token rồi dán vào nút **Authorize** |
 | **Library API (Base URL)** | [http://localhost:5005](http://localhost:5005) | — | — | REST API (27 endpoints, hỗ trợ `X-Correlation-ID` & `Idempotency-Key`) |
 | **Health Check** | [http://localhost:5005/health](http://localhost:5005/health) | Công khai | — | Trả `200` (Healthy) hoặc `503` (Degraded/Unhealthy) kèm chi tiết CSDL & RabbitMQ |
