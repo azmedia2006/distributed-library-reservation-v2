@@ -261,6 +261,13 @@ const app = {
   applySidebar() {
     const shell = document.getElementById('appShell');
     shell?.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+    const toggleBtn = document.getElementById('sidebarToggleBtn');
+    if (toggleBtn) {
+      const label = state.sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng';
+      toggleBtn.setAttribute('title', label);
+      toggleBtn.setAttribute('aria-label', label);
+      toggleBtn.setAttribute('aria-expanded', state.sidebarCollapsed ? 'false' : 'true');
+    }
   },
 
   toggleSidebar() {
@@ -593,12 +600,26 @@ const app = {
 
       setText('qMainQueueName', mainName);
       setText('qDlqQueueName', dlqName);
+      setText('qRowMainName', mainName);
+      setText('qRowDlqName', dlqName);
+      setText('qRowDlqPolicy', `Cô lập sau tối đa ${maxRetry} lần retry`);
       setText('labDlqName', dlqName);
       setText('qDlqSub', `Cô lập gói tin lỗi / vượt ${maxRetry} lần retry`);
 
       setText('qOutboxPending', `${outbox.pending ?? 0} chờ`);
       setText('qOutboxSub', `Đã gửi 24h: ${outbox.processedLast24h ?? 0} · Lỗi: ${outbox.failed ?? 0}`);
       setText('svgOutboxText', `Outbox: ${outbox.pending ?? 0} chờ · ${outbox.failed ?? 0} lỗi`);
+      setText('qRowOutboxDetail', `${outbox.pending ?? 0} chờ · ${outbox.processedLast24h ?? 0} đã gửi (24h) · ${outbox.failed ?? 0} lỗi`);
+
+      const rowMainStatus = document.getElementById('qRowMainStatus');
+      const rowDlqStatus = document.getElementById('qRowDlqStatus');
+      const rowOutboxStatus = document.getElementById('qRowOutboxStatus');
+      if (rowOutboxStatus) {
+        const outFailed = (outbox.failed ?? 0) > 0;
+        const outPending = (outbox.pending ?? 0) > 0;
+        rowOutboxStatus.className = `badge ${outFailed ? 'badge-Rejected' : (outPending ? 'badge-Pending' : 'badge-Borrowed')}`;
+        rowOutboxStatus.textContent = outFailed ? `Có ${outbox.failed} lỗi` : (outPending ? `${outbox.pending} chờ gửi` : 'Đồng bộ');
+      }
 
       const dlqCount = q.deadLetterMessages ?? 0;
       const badgeDlq = document.getElementById('badgeDlq');
@@ -615,6 +636,10 @@ const app = {
         setText('svgMqMain', 'Broker: Tạm ngắt');
         setText('svgMqDlq', 'Chế độ quét bù CSDL');
         setText('svgWorkerConsumers', 'Quét trực tiếp CSDL');
+        if (rowMainStatus) { rowMainStatus.className = 'badge badge-Pending'; rowMainStatus.textContent = 'Dự phòng CSDL'; }
+        setText('qRowMainDetail', 'Broker tạm ngắt · Worker quét bù CSDL');
+        if (rowDlqStatus) { rowDlqStatus.className = 'badge badge-Returned'; rowDlqStatus.textContent = 'Không khả dụng'; }
+        setText('qRowDlqDetail', 'Chờ RabbitMQ kết nối lại');
       } else {
         if (badgeDlq) {
           badgeDlq.textContent = `${dlqCount}`;
@@ -628,6 +653,13 @@ const app = {
         setText('svgMqDlq', `DLQ: ${dlqCount} · Confirms`);
         setText('svgDlqCount', `DLQ: ${dlqCount} gói tin`);
         setText('svgWorkerConsumers', `Consumers: ${q.mainQueueConsumers ?? 0}`);
+        if (rowMainStatus) { rowMainStatus.className = 'badge badge-Borrowed'; rowMainStatus.textContent = 'Đang hoạt động'; }
+        setText('qRowMainDetail', `${q.mainQueueMessages ?? 0} bản tin chờ · ${q.mainQueueConsumers ?? 0} consumers`);
+        if (rowDlqStatus) {
+          rowDlqStatus.className = `badge ${dlqCount > 0 ? 'badge-Rejected' : 'badge-Returned'}`;
+          rowDlqStatus.textContent = dlqCount > 0 ? `Có ${dlqCount} gói tin` : 'Trống (0)';
+        }
+        setText('qRowDlqDetail', `${dlqCount} gói tin chờ phục hồi`);
       }
 
       const totalBacklog = (outbox.pending ?? 0) + (q.mainQueueMessages ?? 0);
@@ -643,6 +675,11 @@ const app = {
       const p95 = Number(m.p95LatencyMs ?? 0);
 
       setText('kpiLatency', `${avg.toFixed(1)} ms`);
+      const latBar = document.getElementById('kpiLatencyBar');
+      if (latBar) {
+        const latScore = Math.min(100, Math.max(12, Math.round(100 - Math.min(avg, 500) * 0.16)));
+        latBar.style.width = `${latScore}%`;
+      }
       setText('kpiP95', `Độ trễ P95: ${p95.toFixed(1)} ms`);
       setText('kpiReqs', `${m.totalRequests ?? 0} req · ${m.idempotencyReplays ?? 0} chặn trùng`);
 
@@ -872,6 +909,12 @@ const app = {
       : 'Vui lòng chọn bạn đọc';
     setText('catalogReaderMeta', contactText);
     setText('readerSubLabel', member ? `${member.fullName} · ${contactText}` : 'Vui lòng chọn bạn đọc');
+    const sideBox = document.getElementById('sidebarReaderBox');
+    if (sideBox) {
+      sideBox.title = member
+        ? `Bạn đọc đang chọn: ${member.fullName} — Nhấn để đổi`
+        : 'Bạn đọc đang thao tác đặt mượn';
+    }
     this.renderMembers();
   },
 
@@ -929,20 +972,20 @@ const app = {
           </div>
 
           <div style="font-size:12px;color:var(--text-secondary);background:var(--bg-subtle);padding:11px 14px;border-radius:16px;border:1px solid var(--border);">
-            <div>Điện thoại: <strong>${esc(m.phoneNumber || '—')}</strong></div>
-            <div class="mono" style="color:var(--text-muted);margin-top:3px;word-break:break-all;">${esc(m.id)}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span>Điện thoại: <strong>${esc(m.phoneNumber || '—')}</strong></span>
+              <button class="text-action" data-copy-value="${esc(m.id)}" data-copy-label="Mã bạn đọc">Sao chép ID</button>
+            </div>
+            <div class="mono" style="color:var(--text-muted);margin-top:4px;word-break:break-all;font-size:11px;">${esc(m.id)}</div>
           </div>
 
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'}" data-choose-member="${esc(m.id)}">
-                ${isCurrent ? 'Đang chọn thẻ' : 'Chọn để đặt sách'}
-              </button>
-              <button class="btn btn-sm btn-outline" data-view-member-loans="${esc(m.id)}">
-                Xem phiếu mượn
-              </button>
-            </div>
-            <button class="text-action" data-copy-value="${esc(m.id)}" data-copy-label="Mã bạn đọc">Sao chép mã</button>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="btn btn-sm ${isCurrent ? 'btn-outline' : 'btn-primary'}" style="flex:1;" data-choose-member="${esc(m.id)}">
+              ${isCurrent ? 'Đang chọn thẻ' : 'Chọn để đặt sách'}
+            </button>
+            <button class="btn btn-sm btn-outline" style="flex:1;" data-view-member-loans="${esc(m.id)}">
+              Xem phiếu mượn
+            </button>
           </div>
         </div>
       `;
@@ -1230,8 +1273,10 @@ const app = {
           ? `Hết sách · 0 / ${b.totalCopies}`
           : `Còn ${b.availableCopies} / ${b.totalCopies} bản`;
         const meterText = out
-          ? `Hết bản (0 / ${b.totalCopies})`
-          : `Còn ${b.availableCopies} / ${b.totalCopies} bản`;
+          ? '0% · Tạm hết'
+          : (low
+            ? (b.totalCopies === 1 ? `${pct}% · Chỉ còn 1 bản` : `${pct}% · Sắp hết`)
+            : `${pct}% sẵn sàng`);
 
         return `
           <article class="book-card">
@@ -1258,7 +1303,7 @@ const app = {
                 ${out ? 'Đặt thử (Hết sách)' : 'Đặt mượn'}
               </button>
               <button class="btn btn-outline btn-sm" data-open-book="${esc(b.id)}">Chi tiết</button>
-              <button class="btn btn-quiet btn-sm mono admin-only" data-burst-book="${esc(b.id)}" data-burst-count="3" title="Gửi song song 3 yêu cầu đặt mượn để kiểm thử tranh chấp">3×</button>
+              <button class="btn btn-outline btn-sm mono book-burst-btn admin-only" data-burst-book="${esc(b.id)}" data-burst-count="3" title="Gửi song song 3 yêu cầu đặt mượn để kiểm thử tranh chấp">3×</button>
             </div>
           </article>
         `;
@@ -1332,7 +1377,7 @@ const app = {
           <div class="num" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0;">
             <div style="border:1px solid var(--border);border-radius:16px;padding:13px;background:var(--bg-subtle);">
               <div style="font-size:11px;color:var(--text-muted);">Khả dụng</div>
-              <div style="font-size:19px;font-weight:700;color:var(--emerald-text);margin-top:2px;">${b.availableCopies}/${b.totalCopies}</div>
+              <div style="font-size:19px;font-weight:700;color:${b.availableCopies <= 0 ? 'var(--rose-text)' : (b.availableCopies === 1 ? 'var(--amber-text)' : 'var(--emerald-text)')};margin-top:2px;">${b.availableCopies}/${b.totalCopies}</div>
             </div>
             <div style="border:1px solid var(--border);border-radius:16px;padding:13px;background:var(--bg-subtle);">
               <div style="font-size:11px;color:var(--text-muted);">Đang giữ chỗ</div>
@@ -1826,11 +1871,11 @@ const app = {
           <tr class="clickable" data-row-order="${esc(r.id)}">
             <td>
               <button class="text-action mono" data-drawer-order="${esc(r.id)}">#${esc(r.id.slice(0, 8))}</button>
-              <div class="mono trace-copy" title="Nhấp để sao chép Correlation ID" data-copy-value="${esc(r.correlationId || '')}" data-copy-label="Correlation ID">
-                ${esc((r.correlationId || '—').slice(0, 14))}
+              <div class="mono trace-copy" title="${esc(r.correlationId ? `Nhấp để sao chép: ${r.correlationId}` : 'Không có Correlation ID')}" data-copy-value="${esc(r.correlationId || '')}" data-copy-label="Correlation ID">
+                ${esc(r.correlationId ? (r.correlationId.length > 16 ? r.correlationId.slice(0, 16) + '…' : r.correlationId) : '—')}
               </div>
             </td>
-            <td>
+            <td class="col-reader">
               <div style="font-weight:500;">${esc(r.userName)}</div>
               <div style="font-size:11.5px;color:var(--text-muted);">${esc(r.userPhone || '')}</div>
             </td>
@@ -1916,9 +1961,9 @@ const app = {
           ${policyBadges.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">${policyBadges.join('')}</div>` : ''}
 
           <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;">
-            <button class="chip" data-copy-value="${esc(d.id)}" data-copy-label="Mã phiếu">ID: ${esc(d.id.slice(0, 12))}…</button>
-            ${d.correlationId ? `<button class="chip" data-copy-value="${esc(d.correlationId)}" data-copy-label="Correlation ID">Trace: ${esc(d.correlationId)}</button>` : ''}
-            ${d.idempotencyKey ? `<button class="chip" data-copy-value="${esc(d.idempotencyKey)}" data-copy-label="Idempotency-Key">Idem: ${esc(d.idempotencyKey)}</button>` : ''}
+            <button class="chip chip-compact" title="${esc(d.id)}" data-copy-value="${esc(d.id)}" data-copy-label="Mã phiếu">ID: ${esc(d.id.slice(0, 12))}…</button>
+            ${d.correlationId ? `<button class="chip chip-compact" title="${esc(d.correlationId)}" data-copy-value="${esc(d.correlationId)}" data-copy-label="Correlation ID">Trace: ${esc(d.correlationId)}</button>` : ''}
+            ${d.idempotencyKey ? `<button class="chip chip-compact" title="${esc(d.idempotencyKey)}" data-copy-value="${esc(d.idempotencyKey)}" data-copy-label="Idempotency-Key">Idem: ${esc(d.idempotencyKey)}</button>` : ''}
           </div>
 
           <div style="margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--bg-subtle);border:1px solid var(--border);font-size:12.5px;">
@@ -2003,7 +2048,7 @@ const app = {
           <td class="mono" style="font-weight:600;white-space:nowrap;">${esc(l.eventType)}</td>
           <td class="mono" style="white-space:nowrap;">
             ${l.correlationId
-              ? `<button class="text-action mono" data-copy-value="${esc(l.correlationId)}" data-copy-label="Correlation ID">${esc(l.correlationId.slice(0, 14))}</button>`
+              ? `<button class="text-action mono" title="${esc(l.correlationId)}" data-copy-value="${esc(l.correlationId)}" data-copy-label="Correlation ID">${esc(l.correlationId.length > 16 ? l.correlationId.slice(0, 16) + '…' : l.correlationId)}</button>`
               : '—'}
           </td>
           <td style="min-width:260px;">
@@ -2246,6 +2291,32 @@ const app = {
       setTimeout(() => this.refreshActiveViews(), 1100);
     } catch {
       notify('Lỗi kết nối tới API khi thực thi phát lại DLQ.', true);
+    }
+  },
+
+  async runLabHealthCheck() {
+    const t0 = performance.now();
+    try {
+      const [healthRes, queuesRes, metricsRes] = await Promise.all([
+        fetch(`${API_BASE}/health`, { headers: requestHeaders() }),
+        fetch(`${API_BASE}/queues`, { headers: requestHeaders() }),
+        fetch(`${API_BASE}/metrics/summary`, { headers: requestHeaders() })
+      ]);
+      const elapsed = (performance.now() - t0).toFixed(1);
+      const h = await healthRes.json().catch(() => ({}));
+      const q = await queuesRes.json().catch(() => ({}));
+      const m = await metricsRes.json().catch(() => ({}));
+
+      this.setLabOutput(`
+        <strong>Kịch bản 6 — Kiểm tra sức khỏe &amp; hiệu năng toàn hệ thống (${elapsed} ms):</strong><br>
+        • Trạng thái tổng: <strong>${esc(h.status || `HTTP ${healthRes.status}`)}</strong> · CSDL (${esc(h.databaseProvider || 'PostgreSQL')}): <strong>${esc(h.database || '—')}</strong> · RabbitMQ: <strong>${esc(h.rabbitmq || '—')}</strong><br>
+        • Hàng đợi chính: <strong>${q.mainQueueMessages ?? 0}</strong> chờ (<strong>${q.mainQueueConsumers ?? 0}</strong> consumers) · DLQ: <strong>${q.deadLetterMessages ?? 0}</strong> · Outbox chờ: <strong>${q.outbox?.pending ?? 0}</strong><br>
+        • API Latency TB: <strong>${Number(m.averageLatencyMs ?? 0).toFixed(1)} ms</strong> · P95: <strong>${Number(m.p95LatencyMs ?? 0).toFixed(1)} ms</strong> · Tổng request: <strong>${m.totalRequests ?? 0}</strong> (lỗi 5xx: <strong>${m.errorRequests ?? 0}</strong>)
+      `);
+      notify(`Kiểm tra hệ thống hoàn tất trong <strong>${elapsed} ms</strong> — trạng thái: <strong>${esc(h.status || 'OK')}</strong>.`);
+      await this.loadTelemetry();
+    } catch {
+      notify('Không thể kết nối tới API để chạy kiểm tra sức khỏe.', true);
     }
   },
 
@@ -2602,6 +2673,12 @@ const app = {
     });
 
     document.getElementById('sidebarToggleBtn')?.addEventListener('click', () => this.toggleSidebar());
+    document.getElementById('sidebarReaderBox')?.addEventListener('click', () => {
+      if (state.sidebarCollapsed) {
+        this.toggleSidebar();
+        setTimeout(() => document.getElementById('readerSelect')?.focus(), 230);
+      }
+    });
     document.getElementById('mobileMenuBtn')?.addEventListener('click', () => {
       document.getElementById('appShell')?.classList.toggle('mobile-nav-open');
     });
@@ -2708,11 +2785,16 @@ const app = {
         else if (act === 'export-reservations') this.exportCsv('reservations');
         else if (act === 'export-audit') this.exportCsv('audit');
         else if (act === 'load-prometheus') this.loadPrometheusMetrics();
+        else if (act === 'copy-prometheus') {
+          const text = document.getElementById('prometheusBox')?.textContent || '';
+          if (text) copyId(text, 'Prometheus Metrics');
+        }
         else if (act === 'lab-burst') this.runWithButtonLock(actionEl, () => this.runLabBurst());
         else if (act === 'lab-idempotency-key') this.runWithButtonLock(actionEl, () => this.runLabIdempotencyKey());
         else if (act === 'lab-idempotent-consumer') this.runWithButtonLock(actionEl, () => this.runLabIdempotentConsumer());
         else if (act === 'lab-poison') this.runWithButtonLock(actionEl, () => this.runLabPoison());
         else if (act === 'lab-replay-dlq') this.runWithButtonLock(actionEl, () => this.runLabReplayDlq());
+        else if (act === 'lab-health-check') this.runWithButtonLock(actionEl, () => this.runLabHealthCheck());
         return;
       }
 

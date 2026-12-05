@@ -100,8 +100,9 @@ app.MapGet("/health", () => Results.Ok(new
 
 app.MapGet("/favicon.ico", () => Results.NoContent());
 
-app.MapGet("/login", (IWebHostEnvironment env) =>
+app.MapGet("/login", (HttpContext ctx, IWebHostEnvironment env) =>
 {
+    ctx.Response.Headers.CacheControl = "no-cache";
     var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
     var loginFile = Path.Combine(webRoot, "login.html");
     return File.Exists(loginFile)

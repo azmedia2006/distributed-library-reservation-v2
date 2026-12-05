@@ -22,62 +22,62 @@
           </div>
           <div class="brand-info">
             <div class="brand-name">Thư viện Phân tán</div>
-            <div class="brand-sub">Đề tài 20 · Đặt mượn sách (.NET 10)</div>
+            <div class="brand-sub">Đề tài 20 · Thư viện (.NET 10)</div>
           </div>
         </a>
-        <button class="icon-btn-dark" id="sidebarToggleBtn" title="Thu gọn thanh điều hướng">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        <button class="icon-btn-dark sidebar-toggle-btn" id="sidebarToggleBtn" title="Thu gọn thanh điều hướng" aria-label="Thu gọn thanh điều hướng" aria-expanded="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
       </div>
 
       <nav class="sidebar-nav">
-        <div>
+        <div class="nav-group">
           <div class="nav-group-label">Cổng Bạn đọc</div>
           <div class="nav-items">
-            <button class="nav-item active" id="nav-catalog" data-nav="catalog">
+            <button class="nav-item active" id="nav-catalog" data-nav="catalog" title="Danh mục sách">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <span class="nav-label">Danh mục sách</span>
               <span class="nav-badge num" id="badgeBooks">0</span>
             </button>
-            <button class="nav-item" id="nav-lookup" data-nav="lookup">
+            <button class="nav-item" id="nav-lookup" data-nav="lookup" title="Tra cứu phiếu">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
               <span class="nav-label">Tra cứu phiếu</span>
             </button>
           </div>
         </div>
 
-        <div>
+        <div class="nav-group">
           <div class="nav-group-label">Quản trị Thủ thư</div>
           <div class="nav-items">
-            <button class="nav-item" id="nav-dashboard" data-nav="dashboard" data-admin-nav="1">
+            <button class="nav-item" id="nav-dashboard" data-nav="dashboard" data-admin-nav="1" title="Tổng quan hệ thống (Thủ thư)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
               <span class="nav-label">Tổng quan hệ thống</span>
               <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
-            <button class="nav-item" id="nav-manage" data-nav="manage" data-admin-nav="1">
+            <button class="nav-item" id="nav-manage" data-nav="manage" data-admin-nav="1" title="Quản lý phiếu mượn (Thủ thư)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
               <span class="nav-label">Quản lý phiếu mượn</span>
               <span class="nav-badge num" id="badgeOrders">0</span>
               <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
-            <button class="nav-item" id="nav-members" data-nav="members" data-admin-nav="1">
+            <button class="nav-item" id="nav-members" data-nav="members" data-admin-nav="1" title="Quản lý bạn đọc (Thủ thư)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span class="nav-label">Quản lý bạn đọc</span>
               <span class="nav-badge num" id="badgeMembers">0</span>
               <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
-            <button class="nav-item" id="nav-queues" data-nav="queues" data-admin-nav="1">
+            <button class="nav-item" id="nav-queues" data-nav="queues" data-admin-nav="1" title="Hàng đợi & Outbox (Thủ thư)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
               <span class="nav-label">Hàng đợi &amp; Outbox</span>
               <span class="nav-badge num" id="badgeDlq" title="Số tin nhắn trong Dead Letter Queue">0</span>
               <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
-            <button class="nav-item" id="nav-audit" data-nav="audit" data-admin-nav="1">
+            <button class="nav-item" id="nav-audit" data-nav="audit" data-admin-nav="1" title="Nhật ký xử lý (Thủ thư)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Nhật ký xử lý</span>
               <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
-            <button class="nav-item" id="nav-labs" data-nav="labs" data-admin-nav="1">
+            <button class="nav-item" id="nav-labs" data-nav="labs" data-admin-nav="1" title="Kiểm thử kịch bản (Thủ thư)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/></svg>
               <span class="nav-label">Kiểm thử kịch bản</span>
               <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
@@ -87,7 +87,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="reader-box" title="Bạn đọc đang thao tác đặt mượn">
+        <div class="reader-box" id="sidebarReaderBox" title="Bạn đọc đang thao tác đặt mượn">
           <div class="reader-box-label">Bạn đọc đang chọn</div>
           <div class="reader-box-row">
             <div class="reader-avatar" id="currentAvatar">BD</div>
@@ -201,6 +201,7 @@
                 <div class="kpi-icon indigo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
               </div>
               <div class="kpi-value" id="kpiLatency">0 ms</div>
+              <div class="progress-track"><div class="progress-fill indigo" id="kpiLatencyBar" style="width:100%"></div></div>
               <div class="kpi-meta">
                 <span id="kpiP95">Độ trễ P95: 0 ms</span>
                 <span id="kpiReqs">0 req · 0 chặn trùng</span>
@@ -238,12 +239,12 @@
                 <line x1="796" y1="168" x2="694" y2="209" style="stroke:var(--text-muted);" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arr)"/>
                 <line x1="980" y1="142" x2="1026" y2="142" style="stroke:var(--rose);" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrWarn)"/>
 
-                <!-- Nhãn bước luồng (có halo nền rõ nét trên cả Light & Dark mode) -->
-                <text class="arch-edge-label" x="450" y="98" text-anchor="middle">2. Publish</text>
-                <text class="arch-edge-label" x="450" y="193" text-anchor="middle">1. Outbox</text>
-                <text class="arch-edge-label" x="743" y="98" text-anchor="middle">3. Consume</text>
-                <text class="arch-edge-label" x="743" y="193" text-anchor="middle">4. Duyệt kho</text>
-                <text class="arch-edge-label arch-edge-warn" x="1005" y="130" text-anchor="middle">Lỗi</text>
+                <!-- Nhãn bước luồng (tách hẳn khỏi mũi tên, rõ nét trên cả Light & Dark mode) -->
+                <text class="arch-edge-label" x="442" y="80" text-anchor="middle">2. Publish</text>
+                <text class="arch-edge-label" x="442" y="210" text-anchor="middle">1. Outbox</text>
+                <text class="arch-edge-label" x="748" y="80" text-anchor="middle">3. Consume</text>
+                <text class="arch-edge-label" x="748" y="210" text-anchor="middle">4. Duyệt kho</text>
+                <text class="arch-edge-label arch-edge-warn" x="1003" y="130" text-anchor="middle">Lỗi</text>
 
                 <!-- 1. Client & SSE -->
                 <g class="arch-node" data-nav="catalog" transform="translate(14, 88)">
@@ -419,9 +420,9 @@
                 <div class="p-step" id="ptStep4">
                   <div class="p-step-head">
                     <span class="p-step-num" id="ptStep4Num">4</span>
-                    <span class="p-step-title">Kết quả (Reserved / Rejected)</span>
+                    <span class="p-step-title">Kết quả xử lý</span>
                   </div>
-                  <div class="p-step-meta" id="ptStep4Meta">Cập nhật trực tiếp qua SSE</div>
+                  <div class="p-step-meta" id="ptStep4Meta">Reserved / Rejected · SSE</div>
                 </div>
               </div>
               <div class="pipeline-footer" id="ptFooter" style="display:none;"></div>
@@ -433,7 +434,7 @@
               <div class="surface-header">
                 <div>
                   <h2 class="surface-title">Kho sách thư viện</h2>
-                  <p class="surface-sub">Chọn sách cần đặt mượn hoặc xem chi tiết tồn kho và điều chỉnh số bản lưu kho.</p>
+                  <p class="surface-sub">Chọn sách cần đặt mượn hoặc xem chi tiết tồn kho<span class="admin-only"> và điều chỉnh số bản lưu kho</span>.</p>
                 </div>
                 <div class="pill-switch">
                   <button class="pill-option active" id="filterBookAll" data-book-avail="false">Tất cả</button>
@@ -587,7 +588,7 @@
                 <div class="kpi-icon amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div>
               </div>
               <div class="kpi-value" id="qOutboxPending">0</div>
-              <div class="kpi-sub-code mono">Transactional Outbox Pattern</div>
+              <div class="kpi-sub-code mono">Transactional Outbox</div>
               <div class="kpi-meta"><span id="qOutboxSub">Đã gửi 24h: 0 · Lỗi: 0</span></div>
             </div>
 
@@ -605,10 +606,62 @@
           <div class="surface">
             <div class="surface-header">
               <div>
+                <h2 class="surface-title">Chi tiết hàng đợi RabbitMQ &amp; Transactional Outbox</h2>
+                <p class="surface-sub">Theo dõi từng kênh thông điệp và thao tác xử lý nhanh Dead Letter Queue.</p>
+              </div>
+              <div class="action-row">
+                <button class="btn btn-outline btn-sm" data-action="lab-replay-dlq">Phát lại DLQ</button>
+                <button class="btn btn-danger-quiet btn-sm" data-action="lab-poison">Giả lập lỗi DLQ</button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Thành phần</th>
+                    <th>Định danh / Hàng đợi</th>
+                    <th>Trạng thái</th>
+                    <th>Số liệu hiện tại</th>
+                    <th>Cơ chế chịu lỗi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight:600;">Hàng đợi chính</td>
+                    <td class="mono" id="qRowMainName">library.reservations.queue</td>
+                    <td><span class="badge badge-Borrowed" id="qRowMainStatus">Đang hoạt động</span></td>
+                    <td class="num" id="qRowMainDetail">0 bản tin · 0 consumers</td>
+                    <td>Publisher Confirms · Manual ACK</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600;">Dead Letter Queue</td>
+                    <td class="mono" id="qRowDlqName">library.reservations.dlq</td>
+                    <td><span class="badge badge-Returned" id="qRowDlqStatus">Trống (0)</span></td>
+                    <td class="num" id="qRowDlqDetail">0 gói tin chờ xử lý</td>
+                    <td id="qRowDlqPolicy">Cô lập sau tối đa 3 lần retry</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600;">Bảng OutboxMessages</td>
+                    <td class="mono">PostgreSQL · OutboxMessages</td>
+                    <td><span class="badge badge-Borrowed" id="qRowOutboxStatus">Đồng bộ</span></td>
+                    <td class="num" id="qRowOutboxDetail">0 chờ · 0 đã gửi (24h) · 0 lỗi</td>
+                    <td>Transactional Outbox + Relay Worker</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <div>
                 <h2 class="surface-title">Dữ liệu Metrics định dạng Prometheus (<code>GET /api/metrics</code>)</h2>
                 <p class="surface-sub">Xuất bộ đếm yêu cầu, lỗi, độ trễ trung bình/P95, Outbox và kết nối SSE theo chuẩn text/plain 0.0.4.</p>
               </div>
-              <button class="btn btn-outline btn-sm" data-action="load-prometheus">Làm mới Metrics</button>
+              <div class="action-row">
+                <button class="btn btn-outline btn-sm" data-action="copy-prometheus">Sao chép /metrics</button>
+                <button class="btn btn-outline btn-sm" data-action="load-prometheus">Làm mới Metrics</button>
+              </div>
             </div>
             <pre class="metrics-pre" id="prometheusBox">Nhấn "Tải /metrics" để xem dữ liệu bộ đếm hiện tại...</pre>
           </div>
@@ -681,7 +734,7 @@
                 <button class="btn btn-primary btn-sm" data-action="lab-burst">Gửi song song 5 yêu cầu</button>
               </div>
 
-              <div class="lab-card featured">
+              <div class="lab-card">
                 <div>
                   <div class="lab-card-head">
                     <span class="lab-tag">Kịch bản 2 · Idempotency-Key</span>
@@ -726,7 +779,19 @@
                   <div class="lab-title">Phát lại DLQ</div>
                   <p class="lab-desc">Đọc tối đa 10 gói tin từ Dead Letter Queue, đặt lại số lần retry về 0 và đưa về hàng đợi chính để xử lý lại.</p>
                 </div>
-                <button class="btn btn-dark btn-sm" data-action="lab-replay-dlq">Phát lại DLQ</button>
+                <button class="btn btn-outline btn-sm" data-action="lab-replay-dlq">Phát lại DLQ</button>
+              </div>
+
+              <div class="lab-card">
+                <div>
+                  <div class="lab-card-head">
+                    <span class="lab-tag">Kịch bản 6 · Chẩn đoán nhanh</span>
+                    <span class="perm-pill">Công khai</span>
+                  </div>
+                  <div class="lab-title">Kiểm tra sức khỏe &amp; độ trễ phân tán</div>
+                  <p class="lab-desc">Gọi đồng thời <code>GET /health</code>, <code>/queues</code> và <code>/metrics/summary</code> để đo độ trễ thực tế của PostgreSQL, RabbitMQ và Worker consumers.</p>
+                </div>
+                <button class="btn btn-primary btn-sm" data-action="lab-health-check">Chạy kiểm tra toàn hệ thống</button>
               </div>
             </div>
 
@@ -790,7 +855,7 @@
               </button>
             </div>
             <div class="auth-gate-hint">
-              Tài khoản mặc định: <code class="mono">thuthu</code> / <code class="mono">123456</code> · Bạn đọc vẫn đặt mượn &amp; tra cứu tự do không cần đăng nhập.
+              Tài khoản mặc định: <code class="mono">thuthu</code> / <code class="mono">123456</code> · Bạn đọc có thể đặt mượn và tra cứu tự do.
             </div>
           </div>
         </section>

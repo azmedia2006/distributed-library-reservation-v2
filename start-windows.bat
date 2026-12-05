@@ -2,6 +2,7 @@
 chcp 65001 >nul
 setlocal EnableExtensions
 pushd "%~dp0"
+set "COMPOSE_BAKE=false"
 title Khởi Chạy Hệ Thống Thư Viện Phân Tán (Docker - Đề tài 20)
 
 echo ==============================================================================
@@ -110,7 +111,8 @@ if errorlevel 1 (
 echo.
 echo ==============================================================================
 echo  KHỞI CHẠY HỆ THỐNG THÀNH CÔNG!
-echo  - Giao diện Web Client:       http://localhost:%WEB_PORT%
+echo  - Giao diện Web Bạn đọc:      http://localhost:%WEB_PORT%
+echo  - Đăng nhập Thủ thư:          http://localhost:%WEB_PORT%/login (thuthu / 123456)
 echo  - Swagger API Documentation:  http://localhost:%API_PORT%/swagger
 echo  - Health Check Endpoint:      http://localhost:%API_PORT%/health
 echo  - RabbitMQ Management UI:     http://localhost:%RABBITMQ_UI_PORT% (guest / guest)
