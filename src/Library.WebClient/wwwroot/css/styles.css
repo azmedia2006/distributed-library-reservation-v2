@@ -899,6 +899,16 @@ code, .mono {
   transform: scale(0.95);
 }
 
+.icon-btn.is-spinning {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.icon-btn.is-spinning svg {
+  animation: libSpin 0.72s linear infinite;
+}
+
 .staff-pill {
   display: inline-flex;
   align-items: center;
@@ -2868,4 +2878,248 @@ textarea.text-input {
   .sheet { border-radius: 0; }
   .login-topbar { padding: 14px 16px 0; }
   .login-card { padding: 28px 20px 24px; border-radius: 22px; }
+}
+
+/* Global Page Preloader, Top Progress Bar & Shimmer Skeletons */
+.top-loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 140;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+
+.top-loader.is-active {
+  opacity: 1;
+}
+
+.top-loader-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #2563eb 0%, #6366f1 55%, #38bdf8 100%);
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.55);
+  border-radius: 0 999px 999px 0;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.top-loader.is-active .top-loader-bar {
+  width: 74%;
+  animation: topLoaderCreep 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.top-loader.is-done .top-loader-bar {
+  width: 100%;
+  animation: none;
+  transition: width 0.16s ease-out;
+}
+
+.page-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  background-color: var(--bg-app);
+  background-image:
+    radial-gradient(520px circle at 50% 38%, rgba(37, 99, 235, 0.12), transparent 64%),
+    radial-gradient(420px circle at 68% 66%, rgba(99, 102, 241, 0.08), transparent 62%);
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition: opacity 0.34s ease, transform 0.34s ease, visibility 0.34s ease;
+}
+
+[data-theme="dark"] .page-preloader {
+  background-image:
+    radial-gradient(520px circle at 50% 38%, rgba(59, 130, 246, 0.16), transparent 64%),
+    radial-gradient(420px circle at 68% 66%, rgba(99, 102, 241, 0.12), transparent 62%);
+}
+
+.page-preloader.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(1.018);
+  pointer-events: none;
+}
+
+.preloader-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 20px;
+}
+
+.preloader-orbit {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.preloader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-right-color: var(--indigo);
+  animation: libSpin 0.9s cubic-bezier(0.55, 0.25, 0.45, 0.75) infinite;
+}
+
+.preloader-logo {
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 12px 28px -6px rgba(37, 99, 235, 0.48);
+  animation: preloaderPulse 1.8s ease-in-out infinite;
+}
+
+.preloader-title {
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.preloader-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.preloader-track {
+  width: 170px;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  overflow: hidden;
+  position: relative;
+}
+
+.preloader-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #2563eb 0%, #6366f1 60%, #38bdf8 100%);
+  animation: preloaderSlide 1.15s ease-in-out infinite;
+}
+
+.btn.is-loading {
+  position: relative;
+  pointer-events: none;
+}
+
+.btn.is-loading::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: libSpin 0.7s linear infinite;
+}
+
+/* Shimmer Skeleton Loaders */
+.skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg-hover);
+}
+
+.skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: skelShimmer 1.35s ease-in-out infinite;
+}
+
+[data-theme="dark"] .skel::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.09) 50%,
+    transparent 100%
+  );
+}
+
+.skel-book-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 220px;
+}
+
+.skel-head { height: 22px; width: 100%; border-radius: 999px; }
+.skel-title { height: 18px; width: 78%; }
+.skel-line { height: 12px; width: 92%; }
+.skel-line.short { width: 58%; }
+.skel-btn { height: 34px; width: 100%; margin-top: auto; border-radius: 999px; }
+
+.skel-list {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@keyframes libSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes preloaderPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.95); }
+}
+
+@keyframes preloaderSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+@keyframes topLoaderCreep {
+  0% { width: 12%; }
+  45% { width: 64%; }
+  100% { width: 86%; }
+}
+
+@keyframes skelShimmer {
+  100% { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preloader-ring,
+  .preloader-logo,
+  .preloader-fill,
+  .icon-btn.is-spinning svg,
+  .btn.is-loading::before,
+  .skel::after {
+    animation: none !important;
+  }
 }

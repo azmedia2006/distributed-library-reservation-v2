@@ -5,9 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Thư viện Phân tán — Đề tài 20 (.NET 10)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e40af'/%3E%3Cpath d='M7 9h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H7zM25 9h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>if(localStorage.getItem('lib_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');</script>
   <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
+  <!-- Thanh tiến trình tải phía trên -->
+  <div class="top-loader is-active" id="topLoader" aria-hidden="true"><div class="top-loader-bar"></div></div>
+
+  <!-- Hiệu ứng tải trang khởi động / reload (F5) -->
+  <div class="page-preloader" id="pagePreloader" role="status" aria-live="polite" aria-label="Đang tải hệ thống Thư viện Phân tán">
+    <div class="preloader-inner">
+      <div class="preloader-orbit">
+        <div class="preloader-ring"></div>
+        <div class="preloader-logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+          </svg>
+        </div>
+      </div>
+      <div class="preloader-title">Thư viện Phân tán</div>
+      <div class="preloader-sub" id="preloaderText">Đang tải dữ liệu hệ thống...</div>
+      <div class="preloader-track"><div class="preloader-fill"></div></div>
+    </div>
+  </div>
+
   <div class="app-shell" id="appShell">
 
     <!-- Thanh điều hướng bên trái -->
@@ -327,7 +349,7 @@
                 <button class="text-action" data-nav="audit">Xem nhật ký &rarr;</button>
               </div>
               <div class="activity-list" id="recentActivityList">
-                <div class="empty-box">Đang tải hoạt động gần đây...</div>
+                <div class="skel-list"><div class="skel skel-line"></div><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>
               </div>
             </div>
           </div>
@@ -447,7 +469,12 @@
                   <input type="text" id="bookSearch" class="text-input" placeholder="Tìm theo nhan đề sách, tác giả hoặc mã ISBN...">
                 </div>
               </div>
-              <div class="book-grid" id="bookCatalog"><div class="empty-box">Đang tải danh mục sách...</div></div>
+              <div class="book-grid" id="bookCatalog">
+                <div class="skel-book-card"><div class="skel skel-head"></div><div class="skel skel-title"></div><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-btn"></div></div>
+                <div class="skel-book-card"><div class="skel skel-head"></div><div class="skel skel-title"></div><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-btn"></div></div>
+                <div class="skel-book-card"><div class="skel skel-head"></div><div class="skel skel-title"></div><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-btn"></div></div>
+                <div class="skel-book-card"><div class="skel skel-head"></div><div class="skel skel-title"></div><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-btn"></div></div>
+              </div>
             </div>
 
             <div class="surface" id="userLoansSurface">

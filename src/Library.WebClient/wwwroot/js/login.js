@@ -68,7 +68,37 @@
     localStorage.removeItem('lib_staff_user');
   }
 
+  const loaderStartMs = performance.now();
+  let preloaderHidden = false;
+
+  function finishTopLoader() {
+    const top = document.getElementById('topLoader');
+    if (!top) return;
+    top.classList.add('is-done');
+    setTimeout(() => top.classList.remove('is-active', 'is-done'), 220);
+  }
+
+  function hidePreloader() {
+    if (preloaderHidden) return;
+    preloaderHidden = true;
+    const el = document.getElementById('pagePreloader');
+    const wait = Math.max(0, 260 - (performance.now() - loaderStartMs));
+    setTimeout(() => {
+      finishTopLoader();
+      if (!el) return;
+      el.classList.add('is-hidden');
+      setTimeout(() => {
+        if (preloaderHidden) el.style.display = 'none';
+      }, 360);
+    }, wait);
+  }
+
   function redirectToApp(safeNext) {
+    const top = document.getElementById('topLoader');
+    if (top) {
+      top.classList.remove('is-done');
+      top.classList.add('is-active');
+    }
     window.location.replace(`/?view=${encodeURIComponent(safeNext)}`);
   }
 
@@ -109,9 +139,19 @@
     const btn = document.getElementById('loginSubmitBtn');
     const userInp = document.getElementById('loginUsername');
     const passInp = document.getElementById('loginPassword');
+    const top = document.getElementById('topLoader');
     if (btn) {
       btn.disabled = submitting;
+      btn.classList.toggle('is-loading', submitting);
       btn.textContent = submitting ? 'Đang xác thực...' : 'Đăng nhập vào Khu Quản trị';
+    }
+    if (top) {
+      if (submitting) {
+        top.classList.remove('is-done');
+        top.classList.add('is-active');
+      } else {
+        finishTopLoader();
+      }
     }
     if (userInp) userInp.disabled = submitting;
     if (passInp) passInp.disabled = submitting;
@@ -235,6 +275,10 @@
       handleSubmit(ev, safeNext);
     });
 
-    checkExistingSession(safeNext, expired);
+    const safetyTimer = setTimeout(hidePreloader, 2200);
+    checkExistingSession(safeNext, expired).finally(() => {
+      clearTimeout(safetyTimer);
+      hidePreloader();
+    });
   });
 })();

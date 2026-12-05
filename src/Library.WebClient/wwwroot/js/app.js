@@ -51,6 +51,10 @@ const state = {
   refreshPromise: null,
   refreshPending: false,
   telemetryPromise: null,
+  topLoaderCount: 0,
+  topLoaderHideTimer: null,
+  preloaderHidden: false,
+  preloaderStartMs: performance.now(),
   cmdOpen: false,
   cmdItems: [],
   cmdIndex: 0,
@@ -242,6 +246,55 @@ function extractFilename(contentDisposition, fallback) {
 }
 
 const app = {
+  startTopLoader() {
+    state.topLoaderCount++;
+    clearTimeout(state.topLoaderHideTimer);
+    const el = document.getElementById('topLoader');
+    if (!el) return;
+    el.classList.remove('is-done');
+    el.classList.add('is-active');
+  },
+
+  finishTopLoader() {
+    state.topLoaderCount = Math.max(0, state.topLoaderCount - 1);
+    if (state.topLoaderCount > 0) return;
+    const el = document.getElementById('topLoader');
+    if (!el) return;
+    el.classList.add('is-done');
+    clearTimeout(state.topLoaderHideTimer);
+    state.topLoaderHideTimer = setTimeout(() => {
+      if (state.topLoaderCount === 0) {
+        el.classList.remove('is-active', 'is-done');
+      }
+    }, 240);
+  },
+
+  showPagePreloader(message = 'Đang chuyển trang...') {
+    const el = document.getElementById('pagePreloader');
+    if (!el) return;
+    setText('preloaderText', message);
+    el.style.display = '';
+    requestAnimationFrame(() => el.classList.remove('is-hidden'));
+    state.preloaderHidden = false;
+    state.preloaderStartMs = performance.now();
+  },
+
+  hidePagePreloader() {
+    if (state.preloaderHidden) return;
+    state.preloaderHidden = true;
+    const el = document.getElementById('pagePreloader');
+    const elapsed = performance.now() - state.preloaderStartMs;
+    const remaining = Math.max(0, 340 - elapsed);
+    setTimeout(() => {
+      this.finishTopLoader();
+      if (!el) return;
+      el.classList.add('is-hidden');
+      setTimeout(() => {
+        if (state.preloaderHidden) el.style.display = 'none';
+      }, 360);
+    }, remaining);
+  },
+
   applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
     const icon = document.getElementById('themeIcon');
@@ -290,6 +343,8 @@ const app = {
     const safeNext = this.normalizeViewName(nextView) || 'dashboard';
     const qs = new URLSearchParams({ next: safeNext });
     if (expired) qs.set('expired', '1');
+    this.startTopLoader();
+    this.showPagePreloader('Đang mở trang đăng nhập Thủ thư...');
     this.disconnectSse(false);
     window.location.href = `/login?${qs.toString()}`;
   },
@@ -334,13 +389,19 @@ const app = {
     state.activeView = resolved;
     document.getElementById(`pane-${resolved}`)?.classList.add('active');
 
-    if (resolved === 'dashboard') this.loadDashboard();
-    if (resolved === 'catalog') Promise.all([this.loadBooks(), this.loadUserLoans()]);
-    if (resolved === 'manage') this.loadAllOrders();
+    const loadTasks = [];
+    if (resolved === 'dashboard') loadTasks.push(this.loadDashboard());
+    if (resolved === 'catalog') loadTasks.push(this.loadBooks(), this.loadUserLoans());
+    if (resolved === 'manage') loadTasks.push(this.loadAllOrders());
     if (resolved === 'members') this.renderMembers();
-    if (resolved === 'queues') Promise.all([this.loadTelemetry(), this.loadPrometheusMetrics()]);
-    if (resolved === 'audit') this.loadAuditLogs();
+    if (resolved === 'queues') loadTasks.push(this.loadTelemetry(), this.loadPrometheusMetrics());
+    if (resolved === 'audit') loadTasks.push(this.loadAuditLogs());
     if (resolved === 'lookup') this.ensureLookupRecentChips();
+
+    if (loadTasks.length > 0) {
+      this.startTopLoader();
+      Promise.allSettled(loadTasks).finally(() => this.finishTopLoader());
+    }
   },
 
   openSheet(id) {
@@ -2341,6 +2402,9 @@ const app = {
       return;
     }
 
+    this.startTopLoader();
+    out.innerHTML = '<div class="skel-list" style="border:1px solid var(--border);border-radius:18px;background:var(--bg-subtle);"><div class="skel skel-title"></div><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>';
+
     try {
       const res = await fetch(`${API_BASE}/reservations/${encodeURIComponent(id)}`, { headers: requestHeaders() });
       if (!res.ok) {
@@ -2434,6 +2498,8 @@ const app = {
       `;
     } catch {
       out.innerHTML = '<div class="empty-box" style="color:var(--rose-text);border:1px solid var(--rose);border-radius:18px;background:var(--rose-soft);">Không thể kết nối tới Library API.</div>';
+    } finally {
+      this.finishTopLoader();
     }
   },
 
@@ -2633,26 +2699,48 @@ const app = {
     return state.refreshPromise;
   },
 
-  async refreshAll() {
-    await Promise.all([this.loadTelemetry(), this.loadBooks(), this.loadUserLoans()]);
-    if (state.tracker.id && state.tracker.phase !== 'idle') {
-      await this.syncTrackedReservation();
+  async refreshAll(interactive = false) {
+    const refreshBtn = document.getElementById('refreshBtn');
+    const startedAt = performance.now();
+    this.startTopLoader();
+    if (interactive && refreshBtn) {
+      refreshBtn.classList.add('is-spinning');
+      refreshBtn.disabled = true;
     }
-    if (state.activeView === 'dashboard' && this.isStaff()) await this.loadRecentActivity();
-    if (state.activeView === 'manage' && this.isStaff()) await this.loadAllOrders();
-    if (state.activeView === 'audit' && this.isStaff()) await this.loadAuditLogs();
-    if (state.activeView === 'queues' && this.isStaff()) await this.loadPrometheusMetrics();
+    try {
+      await Promise.all([this.loadTelemetry(), this.loadBooks(), this.loadUserLoans()]);
+      if (state.tracker.id && state.tracker.phase !== 'idle') {
+        await this.syncTrackedReservation();
+      }
+      if (state.activeView === 'dashboard' && this.isStaff()) await this.loadRecentActivity();
+      if (state.activeView === 'manage' && this.isStaff()) await this.loadAllOrders();
+      if (state.activeView === 'audit' && this.isStaff()) await this.loadAuditLogs();
+      if (state.activeView === 'queues' && this.isStaff()) await this.loadPrometheusMetrics();
+    } finally {
+      const minSpin = interactive ? Math.max(0, 440 - (performance.now() - startedAt)) : 0;
+      setTimeout(() => {
+        if (interactive && refreshBtn) {
+          refreshBtn.classList.remove('is-spinning');
+          refreshBtn.disabled = false;
+        }
+        this.finishTopLoader();
+      }, minSpin);
+    }
   },
 
   async runWithButtonLock(btn, fn) {
     if (btn instanceof HTMLButtonElement) {
       if (btn.disabled) return;
       btn.disabled = true;
+      btn.classList.add('is-loading');
     }
+    this.startTopLoader();
     try {
       await fn();
     } finally {
+      this.finishTopLoader();
       if (btn instanceof HTMLButtonElement) {
+        btn.classList.remove('is-loading');
         btn.disabled = false;
       }
     }
@@ -2683,7 +2771,7 @@ const app = {
       document.getElementById('appShell')?.classList.toggle('mobile-nav-open');
     });
     document.getElementById('themeToggleBtn')?.addEventListener('click', () => this.toggleTheme());
-    document.getElementById('refreshBtn')?.addEventListener('click', () => this.refreshAll());
+    document.getElementById('refreshBtn')?.addEventListener('click', () => this.refreshAll(true));
     document.getElementById('staffBtn')?.addEventListener('click', () => this.handleStaffClick());
     document.getElementById('cmdOpenBtn')?.addEventListener('click', () => this.openCommandPalette());
     document.getElementById('overlay')?.addEventListener('click', () => this.closeSheets());
@@ -2932,42 +3020,51 @@ const app = {
   },
 
   async init() {
-    this.applyTheme();
-    this.applySidebar();
-    this.renderPipelineTracker();
-    this.bindEvents();
+    state.topLoaderCount = 1;
+    // Bảo hiểm an toàn: luôn ẩn preloader sau tối đa 2.6 giây kể cả khi API chậm/tắt.
+    const safetyTimer = setTimeout(() => this.hidePagePreloader(), 2600);
 
-    const params = new URLSearchParams(window.location.search);
-    const hasViewParam = params.has('view');
-    const requestedView = this.normalizeViewName(params.get('view'));
-    if (hasViewParam && window.history && typeof window.history.replaceState === 'function') {
-      window.history.replaceState(null, '', '/');
-    }
+    try {
+      this.applyTheme();
+      this.applySidebar();
+      this.renderPipelineTracker();
+      this.bindEvents();
 
-    const sessionState = await this.validateStoredSession();
-    if (sessionState === 'expired') {
-      if (requestedView && ADMIN_VIEWS.has(requestedView)) {
-        this.goToLogin(requestedView, { expired: true });
-        return;
+      const params = new URLSearchParams(window.location.search);
+      const hasViewParam = params.has('view');
+      const requestedView = this.normalizeViewName(params.get('view'));
+      if (hasViewParam && window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', '/');
       }
-      notify('Phiên đăng nhập thủ thư đã hết hạn, vui lòng đăng nhập lại khi thao tác quản trị.');
-    }
 
-    await Promise.all([this.loadMembers(), this.loadTelemetry()]);
-
-    if (requestedView) {
-      this.switchView(requestedView);
-      if (requestedView !== 'catalog') {
-        this.loadBooks();
+      const sessionState = await this.validateStoredSession();
+      if (sessionState === 'expired') {
+        if (requestedView && ADMIN_VIEWS.has(requestedView)) {
+          this.goToLogin(requestedView, { expired: true });
+          return;
+        }
+        notify('Phiên đăng nhập thủ thư đã hết hạn, vui lòng đăng nhập lại khi thao tác quản trị.');
       }
-    } else if (this.isStaff()) {
-      this.switchView('dashboard');
-      this.loadBooks();
-    } else {
-      this.switchView('catalog');
-    }
 
-    this.connectSse();
+      await Promise.all([this.loadMembers(), this.loadTelemetry()]);
+
+      if (requestedView) {
+        this.switchView(requestedView);
+        if (requestedView !== 'catalog') {
+          await this.loadBooks();
+        }
+      } else if (this.isStaff()) {
+        this.switchView('dashboard');
+        await this.loadBooks();
+      } else {
+        this.switchView('catalog');
+      }
+
+      this.connectSse();
+    } finally {
+      clearTimeout(safetyTimer);
+      this.hidePagePreloader();
+    }
   }
 };
 

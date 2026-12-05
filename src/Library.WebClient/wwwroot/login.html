@@ -5,9 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Đăng nhập Thủ thư — Thư viện Phân tán (.NET 10)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e40af'/%3E%3Cpath d='M7 9h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H7zM25 9h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>if(localStorage.getItem('lib_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');</script>
   <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body class="login-body">
+  <div class="top-loader is-active" id="topLoader" aria-hidden="true"><div class="top-loader-bar"></div></div>
+
+  <div class="page-preloader" id="pagePreloader" role="status" aria-live="polite" aria-label="Đang mở trang đăng nhập">
+    <div class="preloader-inner">
+      <div class="preloader-orbit">
+        <div class="preloader-ring"></div>
+        <div class="preloader-logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+          </svg>
+        </div>
+      </div>
+      <div class="preloader-title">Thư viện Phân tán</div>
+      <div class="preloader-sub">Đang kiểm tra phiên Thủ thư...</div>
+      <div class="preloader-track"><div class="preloader-fill"></div></div>
+    </div>
+  </div>
+
   <header class="login-topbar">
     <a href="/" class="login-brand" title="Quay lại Cổng Bạn đọc">
       <div class="brand-logo">
