@@ -11,6 +11,12 @@ echo ===========================================================================
 echo.
 
 where dotnet >nul 2>nul
+if errorlevel 1 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" (
+    set "DOTNET_ROOT=%LOCALAPPDATA%\Microsoft\dotnet"
+    set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
+)
+
+where dotnet >nul 2>nul
 if errorlevel 1 (
     echo [LỖI] Không tìm thấy .NET SDK trên máy tính!
     echo - Vui lòng cài đặt .NET 10 SDK tại: https://dotnet.microsoft.com/download/dotnet/10.0

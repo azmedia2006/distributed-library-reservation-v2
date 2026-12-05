@@ -9,6 +9,12 @@ echo             KHỞI ĐỘNG CONSOLE CLIENT (ỨNG DỤNG DÒNG LỆNH CLI)
 echo ==============================================================================
 echo.
 
+where dotnet >nul 2>nul
+if errorlevel 1 if exist "%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe" (
+    set "DOTNET_ROOT=%LOCALAPPDATA%\Microsoft\dotnet"
+    set "PATH=%LOCALAPPDATA%\Microsoft\dotnet;%PATH%"
+)
+
 set "HAS_DOTNET10=0"
 where dotnet >nul 2>nul
 if not errorlevel 1 (
