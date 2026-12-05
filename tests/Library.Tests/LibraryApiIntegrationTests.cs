@@ -139,6 +139,20 @@ public sealed class LibraryApiIntegrationTests : IDisposable
         var unauthStatus = await _client.PutAsJsonAsync($"/reservations/{Guid.NewGuid()}/status", new { newStatus = "Borrowed" });
         Assert.Equal(HttpStatusCode.Unauthorized, unauthStatus.StatusCode);
 
+        var unauthCreateUser = await _client.PostAsJsonAsync("/users", new
+        {
+            fullName = "Unauthorized Reader",
+            email = "unauth@library.edu.vn",
+            phoneNumber = "0900000001"
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthCreateUser.StatusCode);
+
+        var unauthAllReservations = await _client.GetAsync("/reservations");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthAllReservations.StatusCode);
+
+        var unauthAuditLogs = await _client.GetAsync("/audit-logs");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthAuditLogs.StatusCode);
+
         var unauthRepublish = await _client.PostAsync($"/diagnostics/republish/{Guid.NewGuid()}", null);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthRepublish.StatusCode);
 
@@ -169,6 +183,23 @@ public sealed class LibraryApiIntegrationTests : IDisposable
             totalCopies = 3
         });
         Assert.Equal(HttpStatusCode.Created, createdBookRes.StatusCode);
+
+        var createdUserRes = await authClient.PostAsJsonAsync("/users", new
+        {
+            fullName = "Phạm Minh Đức",
+            email = "duc.pham@library.edu.vn",
+            phoneNumber = "0911223344"
+        });
+        Assert.Equal(HttpStatusCode.Created, createdUserRes.StatusCode);
+
+        var allReservationsRes = await authClient.GetAsync("/reservations");
+        Assert.Equal(HttpStatusCode.OK, allReservationsRes.StatusCode);
+
+        var auditLogsRes = await authClient.GetAsync("/audit-logs?limit=20");
+        Assert.Equal(HttpStatusCode.OK, auditLogsRes.StatusCode);
+        var auditJson = await auditLogsRes.Content.ReadAsStringAsync();
+        Assert.Contains("UserRegistered", auditJson);
+        Assert.Contains("thuthu", auditJson);
 
         var replayRes = await authClient.PostAsync("/diagnostics/replay-dlq?maxCount=5", null);
         Assert.Equal(HttpStatusCode.OK, replayRes.StatusCode);
@@ -221,14 +252,14 @@ public sealed class LibraryApiIntegrationTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, badCopies.StatusCode);
 
         // Invalid status filter must return 400
-        var badStatusAll = await _client.GetAsync("/reservations?status=InvalidState");
+        var badStatusAll = await authClient.GetAsync("/reservations?status=InvalidState");
         Assert.Equal(HttpStatusCode.BadRequest, badStatusAll.StatusCode);
 
         var badStatusUser = await _client.GetAsync($"/users/{SeedUserId}/reservations?status=Bogus");
         Assert.Equal(HttpStatusCode.BadRequest, badStatusUser.StatusCode);
 
         // Invalid email format must return 400
-        var badEmail = await _client.PostAsJsonAsync("/users", new
+        var badEmail = await authClient.PostAsJsonAsync("/users", new
         {
             fullName = "Bad Email User",
             email = "not-an-email",
@@ -267,6 +298,42 @@ public sealed class LibraryApiIntegrationTests : IDisposable
 
         var replayRes = await authClient.PostAsync("/diagnostics/replay-dlq", null);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, replayRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task RoleSeparatedAuth_PublicFiveSpecEndpointsWorkWithoutToken_WhileAllElevenAdminEndpointsReturn401()
+    {
+        // All 5 minimum spec endpoints + public reader & telemetry endpoints must succeed without any token.
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/books")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync($"/books/{SeedSingleCopyBookId}")).StatusCode);
+
+        var createRes = await _client.PostAsJsonAsync("/reservations", new
+        {
+            bookId = SeedSingleCopyBookId,
+            userId = SeedUserId
+        });
+        Assert.Equal(HttpStatusCode.Accepted, createRes.StatusCode);
+        using var createdDoc = JsonDocument.Parse(await createRes.Content.ReadAsStringAsync());
+        var reservationId = createdDoc.RootElement.GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync($"/reservations/{reservationId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync($"/users/{SeedUserId}/reservations")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/reservations/{reservationId}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/dashboard/snapshot")).StatusCode);
+
+        // All 11 Librarian management endpoints must strictly return 401 without Bearer token.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsJsonAsync("/books", new { title = "X", totalCopies = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PutAsJsonAsync($"/books/{SeedSingleCopyBookId}", new { totalCopies = 2 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsJsonAsync("/users", new { fullName = "X", email = "x@lib.vn" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/reservations")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PutAsJsonAsync($"/reservations/{reservationId}/status", new { newStatus = "Borrowed" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/reservations/export.csv")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/audit-logs")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/audit-logs/export.csv")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsync($"/diagnostics/republish/{reservationId}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsync("/diagnostics/poison-message", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsync("/diagnostics/replay-dlq", null)).StatusCode);
     }
 
     public void Dispose()

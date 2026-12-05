@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using Library.API.Contracts;
 using Library.API.Realtime;
+using Library.API.Security;
 using Library.Domain;
 using Library.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -79,13 +80,16 @@ public static class UserEndpoints
                 CreatedAt = DateTime.UtcNow
             };
 
+            var staffName = ctx.Items[RequireLibrarianEndpointFilter.StaffUsernameItemKey]?.ToString();
+
             db.Users.Add(user);
             db.AuditLogs.Add(new AuditLog
             {
                 CorrelationId = ApiResponses.GetCorrelationId(ctx),
                 ServiceName = "Library.API",
                 EventType = "UserRegistered",
-                Message = AuditMessageHelper.ClampMessage($"Đăng ký thẻ bạn đọc mới cho '{user.FullName}'.")
+                Message = AuditMessageHelper.ClampMessage(
+                    $"Đăng ký thẻ bạn đọc mới cho '{user.FullName}' bởi thủ thư '{staffName}'.")
             });
 
             try
@@ -104,8 +108,9 @@ public static class UserEndpoints
             eventBus.NotifyLocalChange();
             return Results.Created($"/users/{user.Id}", user);
         })
+        .AddEndpointFilter<RequireLibrarianEndpointFilter>()
         .WithName("CreateUser")
-        .WithSummary("Đăng ký thẻ bạn đọc mới");
+        .WithSummary("Đăng ký thẻ bạn đọc mới (yêu cầu quyền Thủ thư)");
 
         group.MapGet("/{userId:guid}/reservations", async (
             Guid userId,

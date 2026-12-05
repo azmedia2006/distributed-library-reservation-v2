@@ -368,7 +368,7 @@ public sealed class DistributedFeaturesTests : IDisposable
     public async Task MalformedJsonPayload_Returns400VietnameseProblemDetails()
     {
         using var content = new StringContent("{ bad json", Encoding.UTF8, "application/json");
-        var res = await _client.PostAsync("/users", content);
+        var res = await _client.PostAsync("/reservations", content);
 
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         var body = await res.Content.ReadAsStringAsync();
@@ -378,6 +378,14 @@ public sealed class DistributedFeaturesTests : IDisposable
         Assert.True(doc.RootElement.TryGetProperty("message", out var msgProp));
         Assert.False(string.IsNullOrWhiteSpace(msgProp.GetString()));
         Assert.True(doc.RootElement.TryGetProperty("correlationId", out _));
+
+        // Also verify malformed JSON on authenticated Librarian endpoint returns 400 ProblemDetails.
+        var token = await LoginAsLibrarianAsync();
+        using var authClient = _factory.CreateClient();
+        authClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var staffContent = new StringContent("{ bad json", Encoding.UTF8, "application/json");
+        var staffRes = await authClient.PostAsync("/users", staffContent);
+        Assert.Equal(HttpStatusCode.BadRequest, staffRes.StatusCode);
     }
 
     [Fact]

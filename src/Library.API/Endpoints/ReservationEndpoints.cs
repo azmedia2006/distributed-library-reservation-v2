@@ -500,8 +500,9 @@ public static class ReservationEndpoints
 
             return Results.Ok(list);
         })
+        .AddEndpointFilter<RequireLibrarianEndpointFilter>()
         .WithName("GetAllReservations")
-        .WithSummary("Tra cứu danh sách toàn bộ phiếu đặt mượn (lọc theo trạng thái, từ khóa, phân trang)");
+        .WithSummary("Tra cứu danh sách toàn bộ phiếu đặt mượn (yêu cầu quyền Thủ thư)");
 
         group.MapPut("/{id:guid}/status", async (
             Guid id,

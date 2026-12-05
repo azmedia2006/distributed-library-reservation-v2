@@ -148,9 +148,10 @@ public static class SystemEndpoints
             var logs = await ordered.ToListAsync(ct);
             return Results.Ok(logs);
         })
+        .AddEndpointFilter<RequireLibrarianEndpointFilter>()
         .WithName("GetAuditLogs")
         .WithTags("System")
-        .WithSummary("Tra cứu nhật ký xử lý giữa API và Worker (hỗ trợ tìm kiếm và phân trang)");
+        .WithSummary("Tra cứu nhật ký xử lý giữa API và Worker (yêu cầu quyền Thủ thư)");
 
         app.MapGet("/audit-logs/export.csv", async (
             [FromQuery] int? take,
