@@ -37,15 +37,15 @@ while (true)
     PrintMenuHeader(staffToken, staffUser);
     Console.WriteLine("  1. Tra cứu danh sách sách & lọc theo từ khóa / còn bản     (GET /books)");
     Console.WriteLine("  2. Xem chi tiết sách & thống kê giữ/mượn                   (GET /books/{id})");
-    Console.WriteLine("  3. Danh sách độc giả / Đăng ký thẻ bạn đọc mới             (GET, POST /users)");
+    Console.WriteLine("  3. Danh sách độc giả / Đăng ký thẻ mới [Thủ thư]           (GET, POST /users)");
     Console.WriteLine("  4. Gửi yêu cầu đặt mượn bất đồng bộ + Idempotency-Key      (POST /reservations)");
     Console.WriteLine("  5. Tra cứu phiếu, Hạn giữ/trả, Trace ID & Audit Trail      (GET /reservations/{id})");
     Console.WriteLine("  6. Tra cứu sách đang đặt/mượn hoặc lịch sử bạn đọc         (GET /users/{id}/reservations)");
-    Console.WriteLine("  7. Cập nhật Nhận sách (Borrowed) / Trả sách / Hủy đơn      (PUT /status, POST /cancel)");
+    Console.WriteLine("  7. Giao/Trả sách [Thủ thư] hoặc Hủy đơn đặt mượn           (PUT /status, POST /cancel)");
     Console.WriteLine("  8. Kiểm tra Health Check, Hàng đợi RabbitMQ & Thống kê     (GET /health, /queues, /stats)");
     Console.WriteLine("  9. Mô phỏng Đặt mượn Đồng thời — Chống Overbooking         (Burst Concurrency Test)");
     Console.WriteLine(" 10. Đăng nhập / Đăng xuất Thủ thư                           (POST /auth/login)");
-    Console.WriteLine(" 11. Phát lại gói tin từ Dead Letter Queue (Replay DLQ)      (POST /diagnostics/replay-dlq)");
+    Console.WriteLine(" 11. Phát lại gói tin từ Dead Letter Queue [Thủ thư]         (POST /diagnostics/replay-dlq)");
     Console.WriteLine(" 12. Thống kê hiệu năng (P95) & trạng thái Outbox            (GET /metrics/summary, /queues)");
     Console.WriteLine(" 13. Kiểm thử chống gửi trùng (Idempotency-Key, gửi 2 lần)   (POST /reservations)");
     Console.WriteLine("  0. Thoát");
@@ -170,9 +170,9 @@ async Task<bool> HandleRateLimitOrUnauthorizedAsync(HttpResponseMessage response
 {
     if (response.StatusCode == HttpStatusCode.Unauthorized)
     {
-        var msg = await ReadErrorMessageAsync(response, "Thao tác này yêu cầu quyền Thủ thư.");
+        var msg = await ReadErrorMessageAsync(response, "Chức năng quản trị yêu cầu đăng nhập Thủ thư.");
         WriteError($"[401 UNAUTHORIZED] {msg}");
-        Console.WriteLine("Gợi ý: Chọn mục [10] để đăng nhập tài khoản Thủ thư (mặc định: thuthu / 123456).");
+        Console.WriteLine("Gợi ý: Chức năng quản trị yêu cầu đăng nhập Thủ thư — chọn Mục 10 (mặc định: thuthu / 123456).");
         return true;
     }
 
@@ -294,6 +294,8 @@ async Task ManageUsersAsync()
         new { FullName = name, Email = email, PhoneNumber = phone },
         includeAuth: true);
     using var res = await httpClient.SendAsync(createReq);
+
+    if (await HandleRateLimitOrUnauthorizedAsync(res)) return;
 
     if (res.IsSuccessStatusCode)
     {

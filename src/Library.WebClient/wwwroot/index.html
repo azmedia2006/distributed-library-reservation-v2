@@ -13,7 +13,7 @@
     <!-- Thanh điều hướng bên trái -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <a href="#" class="brand-mark" data-nav="dashboard">
+        <a href="#" class="brand-mark" data-nav="home">
           <div class="brand-logo">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
@@ -32,49 +32,55 @@
 
       <nav class="sidebar-nav">
         <div>
-          <div class="nav-group-label">Nghiệp vụ</div>
+          <div class="nav-group-label">Cổng Bạn đọc</div>
           <div class="nav-items">
-            <button class="nav-item active" id="nav-dashboard" data-nav="dashboard">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-              <span class="nav-label">Tổng quan</span>
-            </button>
-            <button class="nav-item" id="nav-catalog" data-nav="catalog">
+            <button class="nav-item active" id="nav-catalog" data-nav="catalog">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <span class="nav-label">Danh mục sách</span>
               <span class="nav-badge num" id="badgeBooks">0</span>
             </button>
-            <button class="nav-item" id="nav-manage" data-nav="manage">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-              <span class="nav-label">Phiếu đặt mượn</span>
-              <span class="nav-badge num" id="badgeOrders">0</span>
-            </button>
-            <button class="nav-item" id="nav-members" data-nav="members">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span class="nav-label">Bạn đọc</span>
-              <span class="nav-badge num" id="badgeMembers">0</span>
+            <button class="nav-item" id="nav-lookup" data-nav="lookup">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span class="nav-label">Tra cứu phiếu</span>
             </button>
           </div>
         </div>
 
         <div>
-          <div class="nav-group-label">Hệ thống phân tán</div>
+          <div class="nav-group-label">Quản trị Thủ thư</div>
           <div class="nav-items">
-            <button class="nav-item" id="nav-queues" data-nav="queues">
+            <button class="nav-item" id="nav-dashboard" data-nav="dashboard" data-admin-nav="1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+              <span class="nav-label">Tổng quan hệ thống</span>
+              <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+            </button>
+            <button class="nav-item" id="nav-manage" data-nav="manage" data-admin-nav="1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span class="nav-label">Quản lý phiếu mượn</span>
+              <span class="nav-badge num" id="badgeOrders">0</span>
+              <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+            </button>
+            <button class="nav-item" id="nav-members" data-nav="members" data-admin-nav="1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span class="nav-label">Quản lý bạn đọc</span>
+              <span class="nav-badge num" id="badgeMembers">0</span>
+              <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+            </button>
+            <button class="nav-item" id="nav-queues" data-nav="queues" data-admin-nav="1">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
               <span class="nav-label">Hàng đợi &amp; Outbox</span>
               <span class="nav-badge num" id="badgeDlq" title="Số tin nhắn trong Dead Letter Queue">0</span>
+              <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
-            <button class="nav-item" id="nav-audit" data-nav="audit">
+            <button class="nav-item" id="nav-audit" data-nav="audit" data-admin-nav="1">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Nhật ký xử lý</span>
+              <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
-            <button class="nav-item" id="nav-labs" data-nav="labs">
+            <button class="nav-item" id="nav-labs" data-nav="labs" data-admin-nav="1">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/></svg>
               <span class="nav-label">Kiểm thử kịch bản</span>
-            </button>
-            <button class="nav-item" id="nav-lookup" data-nav="lookup">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <span class="nav-label">Tra cứu phiếu</span>
+              <span class="nav-lock" title="Cần đăng nhập Thủ thư"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             </button>
           </div>
         </div>
@@ -101,9 +107,9 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
           <div class="breadcrumb">
-            <span class="breadcrumb-group" id="bcGroup">Nghiệp vụ</span>
+            <span class="breadcrumb-group" id="bcGroup">Cổng Bạn đọc</span>
             <span class="breadcrumb-sep">/</span>
-            <span class="breadcrumb-page" id="bcPage">Tổng quan</span>
+            <span class="breadcrumb-page" id="bcPage">Danh mục sách</span>
           </div>
           <button class="cmd-trigger" id="cmdOpenBtn" title="Tìm nhanh sách, phiếu hoặc lệnh (Ctrl+K)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -135,8 +141,8 @@
 
       <main class="content-body">
 
-        <!-- 1. TỔNG QUAN -->
-        <section class="view-pane active" id="pane-dashboard">
+        <!-- 1. TỔNG QUAN (THỦ THƯ) -->
+        <section class="view-pane" id="pane-dashboard">
           <div class="view-header">
             <div>
               <h1 class="view-title">Tổng quan hệ thống</h1>
@@ -326,15 +332,15 @@
           </div>
         </section>
 
-        <!-- 2. DANH MỤC SÁCH & ĐẶT MƯỢN -->
-        <section class="view-pane" id="pane-catalog">
+        <!-- 2. DANH MỤC SÁCH & ĐẶT MƯỢN (CỔNG BẠN ĐỌC) -->
+        <section class="view-pane active" id="pane-catalog">
           <div class="view-header">
             <div>
               <h1 class="view-title">Danh mục sách &amp; Đặt mượn</h1>
               <p class="view-sub">Mỗi yêu cầu đặt mượn gắn <code>Idempotency-Key</code> và <code>X-Correlation-ID</code>, lưu Outbox và đẩy vào RabbitMQ xử lý bất đồng bộ.</p>
             </div>
             <div class="action-row">
-              <button class="btn btn-dark" data-action="open-book-sheet">+ Thêm đầu sách</button>
+              <button class="btn btn-dark admin-only" data-action="open-book-sheet">+ Thêm đầu sách</button>
             </div>
           </div>
 
@@ -751,6 +757,40 @@
               <div class="empty-box" style="border:1px dashed var(--border-strong);border-radius:18px;background:var(--bg-subtle);">
                 Nhập mã GUID phiếu đặt mượn hoặc chọn một phiếu gần đây ở trên.
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CỔNG KHÓA KHU VỰC QUẢN TRỊ THỦ THƯ -->
+        <section class="view-pane" id="pane-auth-gate">
+          <div class="surface auth-gate-card">
+            <div class="auth-gate-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="3"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </div>
+            <span class="badge badge-Reserved" id="authGateTarget">Khu vực quản trị</span>
+            <h1 class="auth-gate-title">Khu vực quản trị dành cho Thủ thư</h1>
+            <p class="auth-gate-desc">
+              Vui lòng đăng nhập bằng tài khoản Thủ thư để mở khóa toàn bộ màn hình giám sát hệ thống phân tán, quản lý kho sách, giao/nhận trả sách, nhật ký xử lý và kiểm thử DLQ.
+            </p>
+            <div class="auth-gate-perks">
+              <span class="auth-gate-perk">Tổng quan &amp; Sơ đồ phân tán</span>
+              <span class="auth-gate-perk">Quản lý phiếu &amp; Giao/trả sách</span>
+              <span class="auth-gate-perk">Thêm/sửa sách &amp; Thẻ bạn đọc</span>
+              <span class="auth-gate-perk">Hàng đợi DLQ, Nhật ký &amp; CSV</span>
+            </div>
+            <div class="auth-gate-actions">
+              <button type="button" class="btn btn-primary" data-action="open-staff-login">
+                Đăng nhập Thủ thư (thuthu)
+              </button>
+              <button type="button" class="btn btn-outline" data-nav="catalog">
+                Quay lại Cổng Bạn đọc
+              </button>
+            </div>
+            <div class="auth-gate-hint">
+              Tài khoản mặc định: <code class="mono">thuthu</code> / <code class="mono">123456</code> · Bạn đọc vẫn đặt mượn &amp; tra cứu tự do không cần đăng nhập.
             </div>
           </div>
         </section>

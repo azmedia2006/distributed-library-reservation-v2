@@ -1,15 +1,17 @@
 const API_BASE = '/api';
 
 const VIEW_META = {
-  dashboard: { group: 'Nghiệp vụ', page: 'Tổng quan' },
-  catalog: { group: 'Nghiệp vụ', page: 'Danh mục sách' },
-  manage: { group: 'Nghiệp vụ', page: 'Phiếu đặt mượn' },
-  members: { group: 'Nghiệp vụ', page: 'Bạn đọc' },
-  queues: { group: 'Hệ thống phân tán', page: 'Hàng đợi & Outbox' },
-  audit: { group: 'Hệ thống phân tán', page: 'Nhật ký xử lý' },
-  labs: { group: 'Hệ thống phân tán', page: 'Kiểm thử kịch bản' },
-  lookup: { group: 'Hệ thống phân tán', page: 'Tra cứu phiếu' }
+  catalog: { group: 'Cổng Bạn đọc', page: 'Danh mục sách', admin: false },
+  lookup: { group: 'Cổng Bạn đọc', page: 'Tra cứu phiếu', admin: false },
+  dashboard: { group: 'Quản trị Thủ thư', page: 'Tổng quan hệ thống', admin: true },
+  manage: { group: 'Quản trị Thủ thư', page: 'Quản lý phiếu mượn', admin: true },
+  members: { group: 'Quản trị Thủ thư', page: 'Quản lý bạn đọc', admin: true },
+  queues: { group: 'Quản trị Thủ thư', page: 'Hàng đợi & Outbox', admin: true },
+  audit: { group: 'Quản trị Thủ thư', page: 'Nhật ký xử lý', admin: true },
+  labs: { group: 'Quản trị Thủ thư', page: 'Kiểm thử kịch bản', admin: true }
 };
+
+const ADMIN_VIEWS = new Set(['dashboard', 'manage', 'members', 'queues', 'audit', 'labs']);
 
 const STATUS_LABELS = {
   Pending: 'Pending · Chờ duyệt',
@@ -22,7 +24,8 @@ const STATUS_LABELS = {
 const GUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const state = {
-  activeView: 'dashboard',
+  activeView: 'catalog',
+  pendingAdminView: null,
   bookAvailOnly: false,
   userLoanMode: 'all',
   manageStatus: '',
@@ -266,18 +269,18 @@ const app = {
     this.applySidebar();
   },
 
+  isStaff() {
+    return Boolean(state.staffToken);
+  },
+
+  syncAuthUi() {
+    document.getElementById('appShell')?.classList.toggle('is-staff', this.isStaff());
+    this.renderStaffPill();
+  },
+
   switchView(view) {
-    if (!VIEW_META[view]) return;
-    state.activeView = view;
-
-    document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-    document.getElementById(`pane-${view}`)?.classList.add('active');
-    document.getElementById(`nav-${view}`)?.classList.add('active');
-
-    setText('bcGroup', VIEW_META[view].group);
-    setText('bcPage', VIEW_META[view].page);
-    document.getElementById('appShell')?.classList.remove('mobile-nav-open');
+    const resolved = view === 'home' ? (this.isStaff() ? 'dashboard' : 'catalog') : view;
+    if (!VIEW_META[resolved]) return;
 
     try {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -289,13 +292,32 @@ const app = {
     const mainWrap = document.querySelector('.main-wrap');
     if (mainWrap) mainWrap.scrollTop = 0;
 
-    if (view === 'dashboard') this.loadDashboard();
-    if (view === 'catalog') Promise.all([this.loadBooks(), this.loadUserLoans()]);
-    if (view === 'manage') this.loadAllOrders();
-    if (view === 'members') this.renderMembers();
-    if (view === 'queues') Promise.all([this.loadTelemetry(), this.loadPrometheusMetrics()]);
-    if (view === 'audit') this.loadAuditLogs();
-    if (view === 'lookup') this.ensureLookupRecentChips();
+    document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+    document.getElementById(`nav-${resolved}`)?.classList.add('active');
+    setText('bcGroup', VIEW_META[resolved].group);
+    setText('bcPage', VIEW_META[resolved].page);
+    document.getElementById('appShell')?.classList.remove('mobile-nav-open');
+
+    if (ADMIN_VIEWS.has(resolved) && !this.isStaff()) {
+      state.pendingAdminView = resolved;
+      state.activeView = 'auth-gate';
+      setText('authGateTarget', `Bạn đang mở: ${VIEW_META[resolved].page}`);
+      document.getElementById('pane-auth-gate')?.classList.add('active');
+      return;
+    }
+
+    state.pendingAdminView = null;
+    state.activeView = resolved;
+    document.getElementById(`pane-${resolved}`)?.classList.add('active');
+
+    if (resolved === 'dashboard') this.loadDashboard();
+    if (resolved === 'catalog') Promise.all([this.loadBooks(), this.loadUserLoans()]);
+    if (resolved === 'manage') this.loadAllOrders();
+    if (resolved === 'members') this.renderMembers();
+    if (resolved === 'queues') Promise.all([this.loadTelemetry(), this.loadPrometheusMetrics()]);
+    if (resolved === 'audit') this.loadAuditLogs();
+    if (resolved === 'lookup') this.ensureLookupRecentChips();
   },
 
   openSheet(id) {
@@ -386,9 +408,17 @@ const app = {
   clearStaffSession() {
     state.staffToken = '';
     state.staffName = '';
+    state.pendingAdminView = null;
     localStorage.removeItem('lib_staff_token');
     localStorage.removeItem('lib_staff_name');
-    this.renderStaffPill();
+    state.recentOrders = [...state.userLoans].slice(0, 6);
+    const manageBody = document.getElementById('manageTableBody');
+    if (manageBody) manageBody.innerHTML = '<tr><td colspan="7" class="empty-box">Vui lòng đăng nhập Thủ thư để xem danh sách phiếu.</td></tr>';
+    const auditBody = document.getElementById('auditTableBody');
+    if (auditBody) auditBody.innerHTML = '<tr><td colspan="5" class="empty-box">Vui lòng đăng nhập Thủ thư để xem nhật ký xử lý.</td></tr>';
+    const recentBox = document.getElementById('recentActivityList');
+    if (recentBox) recentBox.innerHTML = '<div class="empty-box">Vui lòng đăng nhập Thủ thư để xem hoạt động hệ thống.</div>';
+    this.syncAuthUi();
   },
 
   renderStaffPill() {
@@ -425,7 +455,7 @@ const app = {
 
   async validateStoredSession() {
     if (!state.staffToken) {
-      this.renderStaffPill();
+      this.syncAuthUi();
       return;
     }
 
@@ -444,14 +474,16 @@ const app = {
     } catch {
       // Giữ trạng thái giao diện khi API tạm gián đoạn.
     } finally {
-      this.renderStaffPill();
+      this.syncAuthUi();
     }
   },
 
   handleStaffClick() {
     if (state.staffToken) {
       this.clearStaffSession();
-      notify('Đã đăng xuất phiên thủ thư.');
+      this.closeSheets();
+      this.switchView('catalog');
+      notify('Đã đăng xuất — chuyển về <strong>Cổng Bạn đọc</strong>.');
     } else {
       this.openSheet('staffSheet');
     }
@@ -484,9 +516,11 @@ const app = {
       localStorage.setItem('lib_staff_name', state.staffName);
       const passEl = document.getElementById('fStaffPass');
       if (passEl) passEl.value = '';
-      this.renderStaffPill();
+      const targetView = state.pendingAdminView || (state.activeView === 'auth-gate' ? 'dashboard' : state.activeView);
+      this.syncAuthUi();
       this.closeSheets();
-      notify(`Đã xác thực tài khoản <strong>${esc(data.displayName || state.staffName)}</strong>.`);
+      notify(`Đã xác thực tài khoản <strong>${esc(data.displayName || state.staffName)}</strong> — mở khóa Khu Quản trị Thủ thư.`);
+      this.switchView(targetView || 'dashboard');
     } catch {
       notify('Không thể kết nối tới Library API để đăng nhập thủ thư.', true);
     }
@@ -727,9 +761,14 @@ const app = {
 
   async loadRecentActivity() {
     const box = document.getElementById('recentActivityList');
-    if (!box) return;
+    if (!box || !this.isStaff()) return;
     try {
-      const res = await fetch(`${API_BASE}/audit-logs?limit=7`, { headers: requestHeaders() });
+      const res = await fetch(`${API_BASE}/audit-logs?limit=7`, { headers: authHeaders() });
+      if (res.status === 401) {
+        this.clearStaffSession();
+        this.switchView('dashboard');
+        return;
+      }
       if (!res.ok) throw new Error();
       const logs = await res.json();
       if (!logs || logs.length === 0) {
@@ -831,6 +870,7 @@ const app = {
     if (sideSel && sideSel.value !== id) sideSel.value = id;
     if (catSel && catSel.value !== id) catSel.value = id;
     state.userLoanMode = 'all';
+    if (!this.isStaff()) state.recentOrders = [];
     document.querySelectorAll('#userLoanSwitch .pill-option').forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-loan-mode') === 'all');
     });
@@ -1236,7 +1276,7 @@ const app = {
                 ${out ? 'Đặt thử (Hết sách)' : 'Đặt mượn'}
               </button>
               <button class="btn btn-outline btn-sm" data-open-book="${esc(b.id)}">Chi tiết</button>
-              <button class="btn btn-quiet btn-sm mono" data-burst-book="${esc(b.id)}" data-burst-count="3" title="Gửi song song 3 yêu cầu đặt mượn để kiểm thử tranh chấp">3×</button>
+              <button class="btn btn-quiet btn-sm mono admin-only" data-burst-book="${esc(b.id)}" data-burst-count="3" title="Gửi song song 3 yêu cầu đặt mượn để kiểm thử tranh chấp">3×</button>
             </div>
           </article>
         `;
@@ -1267,6 +1307,31 @@ const app = {
             </div>
           `).join('')
         : '<div style="font-size:12.5px;color:var(--text-muted);">Hiện chưa có bạn đọc nào đang giữ hoặc mượn cuốn sách này.</div>';
+
+      const staffEditHtml = this.isStaff()
+        ? `
+          <div style="border:1px solid var(--border);border-radius:18px;padding:16px;margin-top:16px;background:var(--bg-subtle);">
+            <label for="editCopiesInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:8px;">
+              Điều chỉnh tổng số bản lưu kho (Thủ thư)
+            </label>
+            <div style="display:flex;gap:8px;">
+              <input type="number" id="editCopiesInput" class="text-input plain num" value="${b.totalCopies}" min="1" max="500">
+              <button type="button" class="btn btn-primary" data-save-book-copies="${esc(b.id)}">Lưu</button>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:11.5px;color:var(--text-muted);">
+              <span class="mono">${esc(b.id)}</span>
+              <button class="text-action" data-copy-value="${esc(b.id)}" data-copy-label="Mã sách">Sao chép mã</button>
+            </div>
+          </div>
+        `
+        : `
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <button type="button" class="btn btn-primary" data-drawer-reserve-book="${esc(b.id)}">
+              ${b.availableCopies > 0 ? 'Đặt mượn cuốn sách này' : 'Đặt thử (Hết sách)'}
+            </button>
+            <button type="button" class="chip" data-copy-value="${esc(b.id)}" data-copy-label="Mã sách">ID: ${esc(b.id.slice(0, 12))}…</button>
+          </div>
+        `;
 
       const body = document.getElementById('detailSheetBody');
       if (body) {
@@ -1302,19 +1367,7 @@ const app = {
             ${holdersHtml}
           </div>
 
-          <div style="border:1px solid var(--border);border-radius:18px;padding:16px;margin-top:16px;background:var(--bg-subtle);">
-            <label for="editCopiesInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:8px;">
-              Điều chỉnh tổng số bản lưu kho (Thủ thư)
-            </label>
-            <div style="display:flex;gap:8px;">
-              <input type="number" id="editCopiesInput" class="text-input plain num" value="${b.totalCopies}" min="1" max="500">
-              <button type="button" class="btn btn-primary" data-save-book-copies="${esc(b.id)}">Lưu</button>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:11.5px;color:var(--text-muted);">
-              <span class="mono">${esc(b.id)}</span>
-              <button class="text-action" data-copy-value="${esc(b.id)}" data-copy-label="Mã sách">Sao chép mã</button>
-            </div>
-          </div>
+          ${staffEditHtml}
         `;
       }
       this.openSheet('detailSheet');
@@ -1554,10 +1607,19 @@ const app = {
     this.renderLookupRecentChips();
     if (state.recentOrders.length > 0) return;
     try {
-      const res = await fetch(`${API_BASE}/reservations?page=1&pageSize=5`, { headers: requestHeaders() });
-      if (!res.ok) return;
-      const items = await res.json().catch(() => []);
-      this.mergeRecentOrders(items);
+      if (this.isStaff()) {
+        const res = await fetch(`${API_BASE}/reservations?page=1&pageSize=5`, { headers: authHeaders() });
+        if (!res.ok) return;
+        const items = await res.json().catch(() => []);
+        this.mergeRecentOrders(items);
+      } else {
+        const userId = this.getActiveReaderId();
+        if (!userId) return;
+        const res = await fetch(`${API_BASE}/users/${userId}/reservations`, { headers: requestHeaders() });
+        if (!res.ok) return;
+        const items = await res.json().catch(() => []);
+        this.mergeRecentOrders(items);
+      }
     } catch {
       // Bỏ qua khi API tạm gián đoạn.
     }
@@ -1656,10 +1718,10 @@ const app = {
 
   renderLoanButtons(r) {
     const btns = [];
-    if (r.status === 'Reserved') {
+    if (this.isStaff() && r.status === 'Reserved') {
       btns.push(`<button class="btn btn-primary btn-sm" data-status-id="${esc(r.id)}" data-new-status="Borrowed">Nhận sách</button>`);
     }
-    if (r.status === 'Borrowed') {
+    if (this.isStaff() && r.status === 'Borrowed') {
       btns.push(`<button class="btn btn-outline btn-sm" data-status-id="${esc(r.id)}" data-new-status="Returned">Trả sách</button>`);
     }
     if (r.status === 'Pending' || r.status === 'Reserved') {
@@ -1733,7 +1795,7 @@ const app = {
 
   async loadAllOrders() {
     const tbody = document.getElementById('manageTableBody');
-    if (!tbody) return;
+    if (!tbody || !this.isStaff()) return;
     try {
       const kw = document.getElementById('manageSearch')?.value.trim() || '';
       const params = new URLSearchParams();
@@ -1741,9 +1803,13 @@ const app = {
       if (kw) params.set('search', kw);
 
       const qs = params.toString();
-      const res = await fetch(`${API_BASE}/reservations${qs ? `?${qs}` : ''}`, { headers: requestHeaders() });
+      const res = await fetch(`${API_BASE}/reservations${qs ? `?${qs}` : ''}`, { headers: authHeaders() });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (this.handleHttpRejection(res, err, 'Xem danh sách toàn bộ phiếu đặt mượn yêu cầu quyền Thủ thư.')) {
+          this.switchView('manage');
+          return;
+        }
         throw new Error(extractErrorMessage(err, 'Không tải được danh sách phiếu đặt mượn.'));
       }
       const rows = await res.json();
@@ -1825,16 +1891,18 @@ const app = {
       }
 
       const actions = [];
-      if (d.status === 'Reserved') {
+      if (this.isStaff() && d.status === 'Reserved') {
         actions.push(`<button class="btn btn-primary btn-sm" data-drawer-status-id="${esc(d.id)}" data-new-status="Borrowed">Giao sách (Borrowed)</button>`);
       }
-      if (d.status === 'Borrowed') {
+      if (this.isStaff() && d.status === 'Borrowed') {
         actions.push(`<button class="btn btn-outline btn-sm" data-drawer-status-id="${esc(d.id)}" data-new-status="Returned">Xác nhận trả (Returned)</button>`);
       }
       if (d.status === 'Pending' || d.status === 'Reserved') {
         actions.push(`<button class="btn btn-danger-quiet btn-sm" data-drawer-cancel-id="${esc(d.id)}">Hủy phiếu</button>`);
       }
-      actions.push(`<button class="btn btn-outline btn-sm" data-republish-id="${esc(d.id)}">Đẩy lại hàng đợi</button>`);
+      if (this.isStaff()) {
+        actions.push(`<button class="btn btn-outline btn-sm" data-republish-id="${esc(d.id)}">Đẩy lại hàng đợi</button>`);
+      }
 
       const trailHtml = (d.auditTrail && d.auditTrail.length > 0)
         ? d.auditTrail.map(a => `
@@ -1925,16 +1993,20 @@ const app = {
 
   async loadAuditLogs() {
     const tbody = document.getElementById('auditTableBody');
-    if (!tbody) return;
+    if (!tbody || !this.isStaff()) return;
     try {
       const kw = document.getElementById('auditSearch')?.value.trim() || '';
       const params = new URLSearchParams({ limit: '60' });
       if (state.auditService) params.set('service', state.auditService);
       if (kw) params.set('search', kw);
 
-      const res = await fetch(`${API_BASE}/audit-logs?${params.toString()}`, { headers: requestHeaders() });
+      const res = await fetch(`${API_BASE}/audit-logs?${params.toString()}`, { headers: authHeaders() });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (this.handleHttpRejection(res, err, 'Xem nhật ký xử lý hệ thống yêu cầu quyền Thủ thư.')) {
+          this.switchView('audit');
+          return;
+        }
         throw new Error(extractErrorMessage(err, 'Không tải được nhật ký xử lý.'));
       }
       const logs = await res.json();
@@ -2112,8 +2184,10 @@ const app = {
 
   async runLabIdempotentConsumer() {
     try {
-      const listRes = await fetch(`${API_BASE}/reservations`, { headers: requestHeaders() });
+      const listRes = await fetch(`${API_BASE}/reservations`, { headers: authHeaders() });
       if (!listRes.ok) {
+        const err = await listRes.json().catch(() => ({}));
+        if (this.handleHttpRejection(listRes, err, 'Phát lặp bản tin yêu cầu đăng nhập quyền Thủ thư.')) return;
         notify('Không lấy được danh sách phiếu để chạy kiểm thử.', true);
         return;
       }
@@ -2361,7 +2435,7 @@ const app = {
         body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 429 && this.handleHttpRejection(res, data)) return;
+      if (this.handleHttpRejection(res, data, 'Đăng ký thẻ bạn đọc mới yêu cầu đăng nhập tài khoản Thủ thư.')) return;
       if (!res.ok) {
         notify(esc(extractErrorMessage(data, 'Không thể tạo thẻ bạn đọc.')), true);
         return;
@@ -2409,19 +2483,23 @@ const app = {
       });
     }
 
+    const staffTag = this.isStaff() ? 'Thủ thư' : 'Thủ thư · Khóa';
     const baseCommands = [
-      { label: 'Mở Tổng quan hệ thống', sub: 'Nghiệp vụ', run: () => this.switchView('dashboard') },
-      { label: 'Mở Danh mục sách & Đặt mượn', sub: 'Nghiệp vụ', run: () => this.switchView('catalog') },
-      { label: 'Mở Phiếu đặt mượn', sub: 'Nghiệp vụ', run: () => this.switchView('manage') },
-      { label: 'Mở Danh sách bạn đọc', sub: 'Nghiệp vụ', run: () => this.switchView('members') },
-      { label: 'Mở Hàng đợi, Outbox & Metrics', sub: 'Hệ thống', run: () => this.switchView('queues') },
-      { label: 'Mở Nhật ký xử lý', sub: 'Hệ thống', run: () => this.switchView('audit') },
-      { label: 'Mở Kiểm thử kịch bản phân tán', sub: 'Kiểm thử', run: () => this.switchView('labs') },
-      { label: 'Chạy kịch bản Chặn gửi trùng (Idempotency-Key)', sub: 'Kiểm thử', run: () => { this.switchView('labs'); this.runLabIdempotencyKey(); } },
-      { label: 'Xuất Excel (.csv) — Phiếu đặt mượn', sub: 'Thủ thư', run: () => this.exportCsv('reservations') },
-      { label: 'Xuất Excel (.csv) — Nhật ký xử lý', sub: 'Thủ thư', run: () => this.exportCsv('audit') },
-      { label: '+ Thêm đầu sách mới', sub: 'Thủ thư', run: () => this.openSheet('bookSheet') },
-      { label: '+ Đăng ký bạn đọc mới', sub: 'Bạn đọc', run: () => this.openSheet('memberSheet') },
+      { label: 'Mở Danh mục sách & Đặt mượn', sub: 'Cổng Bạn đọc', run: () => this.switchView('catalog') },
+      { label: 'Mở Tra cứu phiếu đặt mượn', sub: 'Cổng Bạn đọc', run: () => this.switchView('lookup') },
+      { label: 'Mở Tổng quan hệ thống', sub: staffTag, run: () => this.switchView('dashboard') },
+      { label: 'Mở Quản lý phiếu đặt mượn', sub: staffTag, run: () => this.switchView('manage') },
+      { label: 'Mở Quản lý bạn đọc', sub: staffTag, run: () => this.switchView('members') },
+      { label: 'Mở Hàng đợi, Outbox & Metrics', sub: staffTag, run: () => this.switchView('queues') },
+      { label: 'Mở Nhật ký xử lý', sub: staffTag, run: () => this.switchView('audit') },
+      { label: 'Mở Kiểm thử kịch bản phân tán', sub: staffTag, run: () => this.switchView('labs') },
+      ...(this.isStaff() ? [
+        { label: 'Chạy kịch bản Chặn gửi trùng (Idempotency-Key)', sub: 'Kiểm thử', run: () => { this.switchView('labs'); this.runLabIdempotencyKey(); } },
+        { label: 'Xuất Excel (.csv) — Phiếu đặt mượn', sub: 'Thủ thư', run: () => this.exportCsv('reservations') },
+        { label: 'Xuất Excel (.csv) — Nhật ký xử lý', sub: 'Thủ thư', run: () => this.exportCsv('audit') },
+        { label: '+ Thêm đầu sách mới', sub: 'Thủ thư', run: () => this.openSheet('bookSheet') },
+        { label: '+ Đăng ký bạn đọc mới', sub: 'Thủ thư', run: () => this.openSheet('memberSheet') }
+      ] : []),
       { label: state.staffToken ? 'Đăng xuất thủ thư' : 'Đăng nhập thủ thư', sub: 'Xác thực', run: () => this.handleStaffClick() },
       { label: 'Chuyển chế độ Sáng / Tối', sub: 'Giao diện', run: () => this.toggleTheme() }
     ];
@@ -2481,11 +2559,11 @@ const app = {
         if (state.tracker.id && state.tracker.phase !== 'idle') {
           await this.syncTrackedReservation();
         }
-        if (state.activeView === 'dashboard') await this.loadRecentActivity();
+        if (state.activeView === 'dashboard' && this.isStaff()) await this.loadRecentActivity();
         else if (state.activeView === 'catalog') await Promise.all([this.loadBooks(), this.loadUserLoans()]);
-        else if (state.activeView === 'manage') await this.loadAllOrders();
-        else if (state.activeView === 'audit') await this.loadAuditLogs();
-        else if (state.activeView === 'queues') await this.loadPrometheusMetrics();
+        else if (state.activeView === 'manage' && this.isStaff()) await this.loadAllOrders();
+        else if (state.activeView === 'audit' && this.isStaff()) await this.loadAuditLogs();
+        else if (state.activeView === 'queues' && this.isStaff()) await this.loadPrometheusMetrics();
         else if (state.activeView === 'lookup') {
           const lookupVal = document.getElementById('lookupInput')?.value.trim() || '';
           if (GUID_REGEX.test(lookupVal)) {
@@ -2509,10 +2587,10 @@ const app = {
     if (state.tracker.id && state.tracker.phase !== 'idle') {
       await this.syncTrackedReservation();
     }
-    if (state.activeView === 'dashboard') await this.loadRecentActivity();
-    if (state.activeView === 'manage') await this.loadAllOrders();
-    if (state.activeView === 'audit') await this.loadAuditLogs();
-    if (state.activeView === 'queues') await this.loadPrometheusMetrics();
+    if (state.activeView === 'dashboard' && this.isStaff()) await this.loadRecentActivity();
+    if (state.activeView === 'manage' && this.isStaff()) await this.loadAllOrders();
+    if (state.activeView === 'audit' && this.isStaff()) await this.loadAuditLogs();
+    if (state.activeView === 'queues' && this.isStaff()) await this.loadPrometheusMetrics();
   },
 
   async runWithButtonLock(btn, fn) {
@@ -2643,6 +2721,7 @@ const app = {
       if (actionEl) {
         const act = actionEl.getAttribute('data-action');
         if (act === 'close-sheets') this.closeSheets();
+        else if (act === 'open-staff-login') this.openSheet('staffSheet');
         else if (act === 'open-book-sheet') this.openSheet('bookSheet');
         else if (act === 'open-member-sheet') this.openSheet('memberSheet');
         else if (act === 'focus-reader-loans') this.focusReaderLoans();
@@ -2710,6 +2789,14 @@ const app = {
       const reserveEl = target.closest('[data-reserve-book]');
       if (reserveEl) {
         this.runWithButtonLock(reserveEl, () => this.reserveSingle(reserveEl.getAttribute('data-reserve-book')));
+        return;
+      }
+
+      const drawerReserveEl = target.closest('[data-drawer-reserve-book]');
+      if (drawerReserveEl) {
+        const bookId = drawerReserveEl.getAttribute('data-drawer-reserve-book');
+        this.closeSheets();
+        this.reserveSingle(bookId);
         return;
       }
 
@@ -2790,8 +2877,13 @@ const app = {
     this.renderPipelineTracker();
     this.bindEvents();
     await this.validateStoredSession();
-    await this.loadMembers();
-    await Promise.all([this.loadDashboard(), this.loadBooks()]);
+    await Promise.all([this.loadMembers(), this.loadTelemetry()]);
+    if (this.isStaff()) {
+      this.switchView('dashboard');
+      this.loadBooks();
+    } else {
+      this.switchView('catalog');
+    }
     this.connectSse();
   }
 };

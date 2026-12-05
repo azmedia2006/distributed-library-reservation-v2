@@ -17,18 +17,17 @@ Tài liệu hướng dẫn quy trình trình bày trực tiếp trước hội �
 
 ---
 
-### Phút 0:00 – 1:00 | Tổng quan kiến trúc và trạng thái sống
-- Trên **Tab 1 (`Tổng quan`)**: chỉ cho giảng viên thấy 4 thẻ số liệu, **Sơ đồ luồng xử lý phân tán cập nhật trực tiếp**, huy hiệu xanh **SSE trực tiếp**, trạng thái PostgreSQL và RabbitMQ.
-- Mở nhanh **Tab 3 (RabbitMQ UI)**: chỉ rõ 2 hàng đợi đã tự khai báo bền vững (`library.reservations.queue` có 1 consumer là `Library.Worker`, và `library.reservations.dlq`).
-- Mở nhanh **Tab 2 (Swagger UI)**: giới thiệu đủ 5 API tối thiểu Đề tài 20 cùng các API mở rộng và nút **Authorize** (Bearer Token).
+### Phút 0:00 – 1:15 | Cổng Bạn đọc công khai & Luồng đặt mượn bất đồng bộ (SSE)
+1. Trên **Tab 1 (`http://localhost:8088`)**: hệ thống mở mặc định tại **Cổng Bạn đọc / Danh mục sách** (không cần đăng nhập). Chỉ rõ thanh điều hướng tách 2 khu vực: **Cổng Bạn đọc** (mở công khai) và **Quản trị Thủ thư** (6 mục có biểu tượng khóa). Các nút thao tác quầy (`+ Thêm đầu sách`, `3×`, `Nhận sách`/`Trả sách`) được ẩn gọn với bạn đọc.
+2. Chỉ **thanh chọn bạn đọc** (`Đang đặt mượn cho: [Nguyễn Văn An ▼]`) và bấm **Đặt mượn** ở một đầu sách còn bản (ví dụ *Clean Architecture*).
+3. Quan sát ngay **thanh theo dõi luồng đặt mượn 4 bước** mở tự động phía trên danh mục sách: `1. Gửi Library API (Pending)` → `2. Đưa vào RabbitMQ` → `3. Worker kiểm tra kho` → `4. Kết quả (Reserved / Rejected)`, kèm mã `Correlation ID` (nhấp để sao chép), thời gian xử lý và nút **Xem chi tiết phiếu**. Đồng thời cột phải (`GET /users/{id}/reservations`) tự chuyển từ **Pending** sang **Reserved** (kèm **Hạn giữ sách +48 giờ**) mà **không cần tải lại trang** nhờ kênh SSE.
+4. Bấm **Xem sách của bạn đọc này** hoặc mở **Tra cứu phiếu** để minh họa trực tiếp đủ 5 API tối thiểu Đề tài 20 hoạt động công khai cho bạn đọc.
 
-### Phút 1:00 – 2:30 | Luồng chuẩn đặt mượn -> nhận sách -> trả sách (và phân quyền)
-1. Vào mục **Danh mục sách**, chỉ **thanh chọn bạn đọc** (`Đang đặt mượn cho: [Nguyễn Văn An ▼]`) và bấm **Đặt mượn** ở một đầu sách còn bản (ví dụ *Clean Architecture*).
-2. Quan sát ngay **thanh theo dõi luồng đặt mượn 4 bước** mở tự động phía trên danh mục sách: `1. Gửi Library API (Pending)` → `2. Đưa vào RabbitMQ` → `3. Worker kiểm tra kho` → `4. Kết quả (Reserved / Rejected)`, kèm mã `Correlation ID` (nhấp để sao chép), thời gian xử lý và nút **Xem chi tiết phiếu**. Đồng thời cột phải (`GET /users/{id}/reservations`) tự chuyển từ **Pending** sang **Reserved** (kèm **Hạn giữ sách +48 giờ**) mà **không cần tải lại trang** nhờ kênh SSE.
-3. Có thể bấm nút **Xem sách của bạn đọc này** trên thanh bạn đọc để minh họa trực tiếp chức năng #8 (`GET /users/{userId}/reservations`).
-4. Bấm **Nhận sách** khi chưa đăng nhập thủ thư: hệ thống trả `401 Unauthorized` và tự mở ngăn **Đăng nhập thủ thư**. Đăng nhập `thuthu` / `123456`.
-5. Bấm lại **Nhận sách** -> trạng thái chuyển `Borrowed` (gắn **Hạn trả +14 ngày**). Bấm **Trả sách** -> trạng thái chuyển `Returned`, số bản khả dụng trên thẻ sách tăng trở lại.
-6. Nhấp **Xem chi tiết phiếu** (hoặc mã phiếu) để mở **ngăn chi tiết** -> chỉ rõ 4 mốc thời gian, `Correlation ID`, `Idempotency-Key` và nhật ký xuyên suốt từ `Library.API` sang `Library.Worker`.
+### Phút 1:15 – 2:30 | Khóa Quản trị Thủ thư, Đăng nhập & Vòng đời Giao/Trả sách
+1. Bấm vào một mục đang khóa trong nhóm **Quản trị Thủ thư** (ví dụ **Tổng quan hệ thống** hoặc **Quản lý phiếu mượn**): giao diện hiển thị **màn hình khóa Quản trị Thủ thư** (không phát sinh lỗi `401` thừa trên console). Bấm **Đăng nhập Thủ thư (`thuthu`)**, nhập `thuthu` / `123456`.
+2. Sau khi xác thực Bearer Token thành công, toàn bộ 6 mục quản trị lập tức mở khóa và hệ thống tự chuyển thẳng vào trang vừa chọn.
+3. Trên **Tổng quan hệ thống**: chỉ 4 thẻ KPI, **Sơ đồ luồng xử lý phân tán cập nhật trực tiếp**, huy hiệu xanh **SSE trực tiếp**, trạng thái PostgreSQL và RabbitMQ. Mở nhanh **Tab 3 (RabbitMQ UI)** (`library.reservations.queue` có 1 consumer là `Library.Worker`, và `library.reservations.dlq`) và **Tab 2 (Swagger UI)** (giới thiệu 5 API tối thiểu công khai cùng 11 API quản trị yêu cầu nút **Authorize**).
+4. Vào **Quản lý phiếu mượn**: bấm **Giao sách** -> trạng thái chuyển `Borrowed` (gắn **Hạn trả +14 ngày**). Bấm **Nhận trả** -> trạng thái chuyển `Returned`, số bản khả dụng tăng trở lại. Nhấp mã phiếu để mở **ngăn chi tiết** -> chỉ rõ 4 mốc thời gian, `Correlation ID`, `Idempotency-Key` và nhật ký xuyên suốt từ `Library.API` sang `Library.Worker`.
 
 ### Phút 2:30 – 4:00 | Chống Overbooking & Chặn gửi trùng (`Idempotency-Key`)
 1. Vào mục **Kiểm thử kịch bản**.
@@ -50,8 +49,8 @@ Tài liệu hướng dẫn quy trình trình bày trực tiếp trước hội �
 
 ### Phút 5:30 – 6:30 | Quan sát, xuất Excel CSV và Console Client
 - Vào **Hàng đợi & Outbox** bấm **Tải `/metrics`** cho thấy bộ đếm Prometheus.
-- Vào **Phiếu đặt mượn** bấm **Xuất Excel (.csv)** để tải file CSV (UTF-8 BOM mở đúng tiếng Việt).
-- Chạy nhanh `run-console-windows.bat`, chọn mục `12` (Thống kê hiệu năng & Outbox) và mục `1` (Danh mục sách) rồi `0` để thoát.
+- Vào **Quản lý phiếu mượn** bấm **Xuất Excel (.csv)** để tải file CSV (UTF-8 BOM mở đúng tiếng Việt); sau đó bấm **Thoát** ở góc phải trên để thấy giao diện tự khóa lại khu quản trị và quay về **Cổng Bạn đọc**.
+- Chạy nhanh `run-console-windows.bat`, chỉ rõ các mục có nhãn `[Thủ thư]` (`3`, `7`, `11` yêu cầu đăng nhập ở Mục `10`), chọn mục `12` (Thống kê hiệu năng & Outbox) và mục `1` (Danh mục sách) rồi `0` để thoát.
 
 ---
 

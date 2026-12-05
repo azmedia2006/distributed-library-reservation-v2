@@ -34,9 +34,9 @@ Client -> Library API -> RabbitMQ -> Reservation Worker -> Database
 
 ### 1.2. Tác nhân và quy trình nghiệp vụ
 
-Hệ thống phục vụ hai nhóm tác nhân chính:
-- **Bạn đọc (Reader):** tìm kiếm danh mục sách, xem số bản khả dụng, gửi yêu cầu đặt mượn, theo dõi trạng thái phiếu theo mã phiếu hoặc danh sách cá nhân, hủy phiếu khi chưa nhận sách.
-- **Thủ thư (Librarian):** đăng nhập nhận Bearer Token để thêm đầu sách mới, điều chỉnh số lượng bản lưu kho, xác nhận giao sách (`Reserved -> Borrowed`), xác nhận trả sách (`Borrowed -> Returned`), xuất báo cáo CSV và vận hành các công cụ kiểm tra/phát lại Dead Letter Queue.
+Hệ thống phục vụ hai nhóm tác nhân tách biệt rõ ràng cả trên giao diện Web lẫn tầng API:
+- **Bạn đọc (Reader):** truy cập công khai **Cổng Bạn đọc** (2 màn hình: *Danh mục sách* và *Tra cứu phiếu*) để tìm kiếm sách, xem số bản khả dụng, gửi yêu cầu đặt mượn, theo dõi trạng thái phiếu theo mã phiếu hoặc danh sách cá nhân, và hủy phiếu khi chưa nhận sách.
+- **Thủ thư (Librarian):** đăng nhập nhận Bearer Token HMAC-SHA256 (`thuthu` / `123456`) để mở khóa **Khu Quản trị Thủ thư** (6 màn hình) và 11 API quản trị: thêm đầu sách mới, điều chỉnh số lượng bản lưu kho, đăng ký bạn đọc mới, xem toàn bộ danh sách phiếu & nhật ký xử lý, xác nhận giao sách (`Reserved -> Borrowed`), xác nhận trả sách (`Borrowed -> Returned`), xuất báo cáo CSV và vận hành công cụ kiểm thử/phát lại Dead Letter Queue.
 
 Quy trình chuẩn của một phiếu đặt mượn gồm bốn bước: bạn đọc gửi yêu cầu (`Pending`) -> `Library.Worker` kiểm tra tồn kho và xác nhận giữ sách (`Reserved`, có thời hạn giữ 48 giờ) hoặc từ chối (`Rejected`) -> thủ thư giao sách tại quầy (`Borrowed`, hạn trả 14 ngày) -> bạn đọc trả sách (`Returned`, hoàn trả `+1` bản khả dụng).
 
@@ -177,10 +177,10 @@ Mọi chuyển đổi không hợp lệ (ví dụ chuyển trực tiếp `Pendin
 ### 2.4. Đặc tả giao diện API (27 endpoints)
 
 Hệ thống cài đặt đủ **5 endpoint tối thiểu** của Đề tài 20 (`GET /books`, `GET /books/{id}`, `POST /reservations`, `GET /reservations/{id}`, `GET /users/{userId}/reservations`) cùng **22 endpoint mở rộng** phục vụ đầy đủ nghiệp vụ quầy thư viện, xác thực, giám sát, xuất file CSV và kiểm thử phân tán:
-- **Quản lý sách và bạn đọc:** `POST /books` *(Thủ thư)*, `PUT /books/{id}` *(Thủ thư)*, `GET /users`, `POST /users`.
-- **Điều phối phiếu mượn:** `GET /reservations`, `PUT /reservations/{id}/status` *(Thủ thư)*, `POST /reservations/{id}/cancel`.
+- **Quản lý sách và bạn đọc:** `POST /books` *(Thủ thư)*, `PUT /books/{id}` *(Thủ thư)*, `GET /users`, `POST /users` *(Thủ thư)*.
+- **Điều phối phiếu mượn:** `GET /reservations` *(Thủ thư)*, `PUT /reservations/{id}/status` *(Thủ thư)*, `POST /reservations/{id}/cancel`.
 - **Xác thực Thủ thư:** `POST /auth/login` (Rate Limit), `GET /auth/me`.
-- **Quan sát, thời gian thực và báo cáo:** `GET /dashboard/snapshot`, `GET /health` (`200`/`503`), `GET /queues`, `GET /stats`, `GET /metrics`, `GET /metrics/summary`, `GET /events/stream` (SSE), `GET /audit-logs`, `GET /reservations/export.csv` *(Thủ thư)*, `GET /audit-logs/export.csv` *(Thủ thư)*.
+- **Quan sát, thời gian thực và báo cáo:** `GET /dashboard/snapshot`, `GET /health` (`200`/`503`), `GET /queues`, `GET /stats`, `GET /metrics`, `GET /metrics/summary`, `GET /events/stream` (SSE), `GET /audit-logs` *(Thủ thư)*, `GET /reservations/export.csv` *(Thủ thư)*, `GET /audit-logs/export.csv` *(Thủ thư)*.
 - **Kiểm thử chẩn đoán *(Thủ thư)*:** `POST /diagnostics/republish/{reservationId}`, `POST /diagnostics/poison-message`, `POST /diagnostics/replay-dlq`.
 
 Các endpoint danh sách (`GET /books`, `GET /reservations`, `GET /audit-logs`) hỗ trợ thêm phân trang tùy chọn (`?page=&pageSize=`) và trả về header `X-Total-Count`, đồng thời vẫn giữ nguyên phản hồi dạng mảng JSON khi không truyền `page` để tương thích tuyệt đối với đề bài.
@@ -226,7 +226,7 @@ Hệ thống bảo vệ tính lũy đẳng ở cả hai tầng:
 - **Correlation ID & Structured Logging:** `CorrelationIdMiddleware.cs` chuẩn hóa `X-Correlation-ID` (tối đa 64 ký tự an toàn), đính vào response, mở `ILogger.BeginScope` (đã bật `Console:IncludeScopes = true`) và truyền xuyên suốt vào `Reservations`, `OutboxMessages`, thuộc tính `IBasicProperties.CorrelationId` của RabbitMQ và `AuditLogs`.
 - **Cập nhật trực tiếp bằng Server-Sent Events (SSE):** `LibraryEventBus.cs` cấp một `Channel<LibraryRealtimeEvent>` có giới hạn (`DropOldest`) cho từng kết nối để tránh rò rỉ bộ nhớ nếu client chậm; `AuditChangeWatcherService.cs` chỉ truy vấn phát hiện thay đổi từ Worker khi có ít nhất một client SSE đang mở. Phía `Library.WebClient`, `ApiProxyService.ForwardSseAsync` dùng `HttpClient` riêng có `Timeout.InfiniteTimeSpan` và tắt response buffering để chuyển tiếp từng chunk sự kiện.
 - **Health Check & Prometheus Metrics:** `DatabaseHealthCheck` và `RabbitMqHealthCheck` tích hợp vào `GET /health` (trả `200` khi cả hai ổn định, `503` kèm JSON chi tiết khi một thành phần gián đoạn). `LibraryMetrics.cs` sử dụng `System.Diagnostics.Metrics.Meter("Library.DistributedSystem")` và ring buffer 512 mẫu để xuất `GET /metrics` (định dạng Prometheus 0.0.4) và `GET /metrics/summary` (`averageLatencyMs`, `p95LatencyMs`, `totalRequests`, `idempotencyReplays`...).
-- **Bảo mật & Rate Limiting:** `StaffTokenService.cs` ký và kiểm tra Bearer Token HMAC-SHA256 bằng `CryptographicOperations.FixedTimeEquals`; `RequireLibrarianEndpointFilter.cs` cưỡng chế xác thực trên mọi route quản trị và chẩn đoán; `ObservabilityAndSecurityMiddleware.cs` chèn `X-Response-Time-Ms` và các header bảo mật (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`); ASP.NET Core Rate Limiter giới hạn `POST /auth/login` (15 req/phút/IP) và `POST /reservations` (120 req/phút/IP), trả `429 Too Many Requests` kèm `Retry-After`.
+- **Bảo mật & Rate Limiting:** `StaffTokenService.cs` ký và kiểm tra Bearer Token HMAC-SHA256 bằng `CryptographicOperations.FixedTimeEquals`; `RequireLibrarianEndpointFilter.cs` cưỡng chế xác thực (`401 Unauthorized`) trên toàn bộ **11 API quản trị và chẩn đoán** (`POST/PUT /books`, `POST /users`, `GET /reservations`, `PUT /reservations/{id}/status`, `GET /audit-logs`, 2 API xuất CSV, 3 API `/diagnostics/*`) trong khi vẫn giữ công khai 5 API tối thiểu và luồng đặt/hủy phiếu của bạn đọc; `ObservabilityAndSecurityMiddleware.cs` chèn `X-Response-Time-Ms` và các header bảo mật (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`); ASP.NET Core Rate Limiter giới hạn `POST /auth/login` (15 req/phút/IP) và `POST /reservations` (120 req/phút/IP), trả `429 Too Many Requests` kèm `Retry-After`.
 - **Xuất Excel CSV an toàn (`CsvExportHelper.cs`):** gắn UTF-8 BOM (`\uFEFF`) để Microsoft Excel hiển thị đúng dấu tiếng Việt, thoát ký tự theo RFC 4180 và thêm tiền tố `'` trước các ô bắt đầu bằng `=`, `+`, `-`, `@` để chống lỗi CSV Formula Injection.
 
 ---
@@ -253,15 +253,15 @@ Tệp `docker-compose.yml` đặt tên project `name: library-reservation-v2`, *
 
 ## Chương 5. Kiểm thử, kết quả thực nghiệm và đánh giá
 
-### 5.1. Kết quả kiểm thử tự động (40/40 test đạt)
+### 5.1. Kết quả kiểm thử tự động (41/41 test đạt)
 
-Toàn bộ giải pháp biên dịch với cờ `--configuration Release /warnaserror` đạt **0 lỗi, 0 cảnh báo** trên cả 7 project. Bộ kiểm thử tự động `tests/Library.Tests/` đạt **40/40 pass**:
+Toàn bộ giải pháp biên dịch với cờ `--configuration Release /warnaserror` đạt **0 lỗi, 0 cảnh báo** trên cả 7 project. Bộ kiểm thử tự động `tests/Library.Tests/` đạt **41/41 pass**:
 
 | Tệp kiểm thử | Số test | Nội dung kiểm chứng chính | Kết quả |
 | :--- | :---: | :--- | :---: |
 | `ReservationProcessingTests.cs` | 11 | Duyệt giữ chỗ, từ chối hết sách, Idempotent Consumer, các chuyển đổi trạng thái hợp lệ/không hợp lệ, hủy đơn hoàn kho, ghi nhận AuditLog | 11/11 Đạt |
 | `SqliteConcurrencyTests.cs` | 7 | Bắn đồng thời 10 luồng (`Task.WhenAll`) tranh chấp 1 bản sách (duyệt đúng 1, từ chối 9, kho = 0); hủy song song với Worker duyệt; trả sách/hủy phiếu 2 lần song song; điều chỉnh tổng số bản; `ExpireStaleHoldsAsync`; seed đồng thời | 7/7 Đạt |
-| `LibraryApiIntegrationTests.cs` | 6 | 5 API tối thiểu Đề tài 20, cưỡng chế `401` & Bearer Token, tạo phiếu khi RabbitMQ tắt, `/health` (`200`/`503`), kiểm tra dữ liệu đầu vào & lọc `X-Correlation-ID`, `503` trên `/diagnostics/replay-dlq` khi MQ tắt | 6/6 Đạt |
+| `LibraryApiIntegrationTests.cs` | 7 | 5 API tối thiểu công khai không cần token, cưỡng chế `401` trên toàn bộ 11 API Thủ thư & xác thực Bearer Token, tạo phiếu khi RabbitMQ tắt, `/health` (`200`/`503`), kiểm tra dữ liệu đầu vào & lọc `X-Correlation-ID`, `503` trên `/diagnostics/replay-dlq` khi MQ tắt | 7/7 Đạt |
 | `DistributedFeaturesTests.cs` | 13 | `Idempotency-Key` replay (`202 -> 200`), lưu & dọn `OutboxMessage`, `/dashboard/snapshot` + nén Gzip (không nén SSE), RabbitMQ cooldown fast-fail, `/metrics` loại trừ infra/health `503`, xuất CSV (`401`/`200`, UTF-8 BOM, chống formula injection), Rate Limiting theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON lỗi trả `400` ProblemDetails | 13/13 Đạt |
 | `WorkerHelpersTests.cs` | 3 | Đọc `x-retry-count` nhiều kiểu dữ liệu, giới hạn độ dài `AuditLog.Message`, chuẩn hóa `CorrelationId` | 3/3 Đạt |
 

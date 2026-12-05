@@ -77,7 +77,7 @@ Hệ thống tách toàn bộ luồng đặt mượn sách ra khỏi yêu cầu 
 | **Retry, DLQ & Replay** | Cô lập gói tin lỗi, không làm treo hàng đợi chính | Retry lùi mũ 3 lần (`1s → 2s → 4s`), chuyển `library.reservations.dlq` qua DLX và hỗ trợ phát lại qua `POST /diagnostics/replay-dlq` |
 | **Chính sách giữ/trả sách** | Tránh giữ sách vô thời hạn khi bạn đọc không đến nhận | Hạn giữ mặc định **48 giờ** (Worker tự thu hồi & hoàn kho), hạn trả **14 ngày** kèm cảnh báo quá hạn |
 | **Cập nhật trực tiếp & Giám sát** | Theo dõi luồng phân tán không cần tải lại trang | Kênh **SSE** (`GET /events/stream`), `X-Correlation-ID` xuyên suốt log API/Worker, `/health`, `/queues`, `/metrics` (Prometheus) |
-| **Bảo mật & Xuất báo cáo** | Phân quyền thao tác thủ thư, chống spam và xuất dữ liệu | Bearer Token HMAC-SHA256 (`POST /auth/login`), Rate Limiting (`429`), xuất báo cáo **Excel CSV (UTF-8 BOM)** chống formula injection |
+| **Bảo mật & Xuất báo cáo** | Phân quyền thao tác thủ thư, chống spam và xuất dữ liệu | Tách **Cổng Bạn đọc** (công khai) và **Khu Quản trị Thủ thư** (khóa bởi Bearer Token HMAC-SHA256 cho 11 API quản trị), Rate Limiting (`429`), xuất báo cáo **Excel CSV (UTF-8 BOM)** chống formula injection |
 
 ---
 
@@ -117,7 +117,7 @@ sequenceDiagram
 
 | Dịch vụ | Cổng Host (mặc định) | Cổng nội bộ | Vai trò |
 | :--- | :---: | :---: | :--- |
-| `web-client` | `${WEB_PORT:-8088}` | `8080` | Giao diện Web (8 màn hình) và reverse proxy `/api/*` (REST, CSV, SSE) |
+| `web-client` | `${WEB_PORT:-8088}` | `8080` | Giao diện Web tách 2 khu vực (2 màn hình Bạn đọc công khai + 6 màn hình Thủ thư khóa đăng nhập) và reverse proxy `/api/*` |
 | `console-client` *(profile `cli`)* | Interactive | — | Ứng dụng dòng lệnh 13 chức năng (`--no-deps`) |
 | `library-api` | `${API_PORT:-5005}` | `5000` | ASP.NET Core Minimal API (27 endpoints), Swagger UI, SSE, Metrics |
 | `reservation-worker` | Nền | — | Consumer RabbitMQ (`prefetch = 1`), Atomic SQL, Outbox Relay, quét hết hạn giữ |
@@ -154,7 +154,7 @@ Schema định nghĩa trong [`src/Library.Infrastructure/LibraryDbContext.cs`](.
 
 | Thành phần | Địa chỉ truy cập (Localhost) | Tài khoản | Mật khẩu | Ghi chú |
 | :--- | :--- | :---: | :---: | :--- |
-| **Web Client** | [http://localhost:8088](http://localhost:8088) | `thuthu` | `123456` | Bạn đọc thao tác trực tiếp; đăng nhập Thủ thư cho thao tác quản trị, giao/trả sách, CSV & DLQ |
+| **Web Client** | [http://localhost:8088](http://localhost:8088) | `thuthu` | `123456` | Mặc định mở **Cổng Bạn đọc** (Danh mục sách & Tra cứu phiếu); **Khu Quản trị Thủ thư** (6 màn hình) khóa sau đăng nhập Thủ thư |
 | **Swagger UI (API Docs)** | [http://localhost:5005/swagger](http://localhost:5005/swagger) | `thuthu` | `123456` | Gọi `POST /auth/login` lấy Bearer Token rồi dán vào nút **Authorize** |
 | **Library API (Base URL)** | [http://localhost:5005](http://localhost:5005) | — | — | REST API (27 endpoints, hỗ trợ `X-Correlation-ID` & `Idempotency-Key`) |
 | **Health Check** | [http://localhost:5005/health](http://localhost:5005/health) | Công khai | — | Trả `200` (Healthy) hoặc `503` (Degraded/Unhealthy) kèm chi tiết CSDL & RabbitMQ |
@@ -223,12 +223,12 @@ docker compose up -d
 | :--- | :---: | :--- | :---: | :--- | :---: |
 | Sách | `POST` | `/books` | Thủ thư | Thêm đầu sách mới | `201`, `400`, `401` |
 | Sách | `PUT` | `/books/{id}` | Thủ thư | Cập nhật thông tin / điều chỉnh `TotalCopies` theo delta nguyên tử | `200`, `400`, `401`, `404`, `409` |
-| Đặt mượn | `GET` | `/reservations` | Công khai | Danh sách toàn bộ phiếu (`?status=&search=&page=&pageSize=`, `X-Total-Count`) | `200`, `400` |
+| Đặt mượn | `GET` | `/reservations` | Thủ thư | Danh sách toàn bộ phiếu (`?status=&search=&page=&pageSize=`, `X-Total-Count`) | `200`, `400`, `401` |
 | Đặt mượn | `PUT` | `/reservations/{id}/status` | Thủ thư | Chuyển sang `Borrowed` (hạn trả 14 ngày) hoặc `Returned` (hoàn kho `+1`) | `200`, `400`, `401`, `404` |
 | Đặt mượn | `POST` | `/reservations/{id}/cancel` | Công khai | Hủy phiếu đang `Pending` hoặc `Reserved` (hoàn `+1` nếu đã giữ chỗ) | `200`, `400`, `404` |
 | Xuất file | `GET` | `/reservations/export.csv` | Thủ thư | Xuất danh sách phiếu định dạng CSV UTF-8 BOM cho Excel | `200`, `401` |
 | Bạn đọc | `GET` | `/users` | Công khai | Danh sách thẻ bạn đọc | `200` |
-| Bạn đọc | `POST` | `/users` | Công khai | Đăng ký bạn đọc mới (kiểm tra trùng email) | `201`, `400`, `409` |
+| Bạn đọc | `POST` | `/users` | Thủ thư | Đăng ký bạn đọc mới (kiểm tra trùng email, ghi nhận thủ thư thực hiện) | `201`, `400`, `401`, `409` |
 | Xác thực | `POST` | `/auth/login` | Công khai | Đăng nhập thủ thư, trả Bearer Token HMAC-SHA256 (Rate Limit 15/phút) | `200`, `401`, `429` |
 | Xác thực | `GET` | `/auth/me` | Thủ thư | Kiểm tra tính hợp lệ của Bearer Token hiện tại | `200`, `401` |
 | Trực tiếp | `GET` | `/events/stream` | Công khai | Kênh Server-Sent Events (`text/event-stream`, heartbeat 15s) | `200` |
@@ -238,7 +238,7 @@ docker compose up -d
 | Giám sát | `GET` | `/stats` | Công khai | Thống kê kho, tỷ lệ sử dụng, tỷ lệ duyệt, số phiếu quá hạn và Outbox | `200` |
 | Giám sát | `GET` | `/metrics` | Công khai | Bộ đếm định dạng Prometheus (`text/plain; version=0.0.4`) | `200` |
 | Giám sát | `GET` | `/metrics/summary` | Công khai | Tóm tắt JSON (`uptimeSeconds`, `averageLatencyMs`, `p95LatencyMs`, `idempotencyReplays`...) | `200` |
-| Nhật ký | `GET` | `/audit-logs` | Công khai | Nhật ký xuyên dịch vụ (`?service=&search=&limit=&page=&pageSize=`) | `200` |
+| Nhật ký | `GET` | `/audit-logs` | Thủ thư | Nhật ký xuyên dịch vụ (`?service=&search=&limit=&page=&pageSize=`) | `200`, `401` |
 | Xuất file | `GET` | `/audit-logs/export.csv` | Thủ thư | Xuất nhật ký xử lý CSV UTF-8 BOM (`?take=` tối đa 1000) | `200`, `401` |
 | Kiểm thử | `POST` | `/diagnostics/republish/{reservationId}` | Thủ thư | Phát lặp lại bản tin của phiếu đã xử lý (kiểm thử Idempotent Consumer) | `200`, `401`, `404`, `503` |
 | Kiểm thử | `POST` | `/diagnostics/poison-message` | Thủ thư | Gửi gói tin JSON hỏng định dạng để kiểm thử định tuyến vào DLQ | `200`, `401`, `503` |
@@ -250,7 +250,7 @@ docker compose up -d
 
 <a id="kiem-thu"></a>
 
-## 6. Kiểm thử tự động (40 xUnit Tests)
+## 6. Kiểm thử tự động (41 xUnit Tests)
 
 Toàn bộ solution biên dịch sạch **0 Warnings / 0 Errors** với cờ `/warnaserror` (tự động kiểm tra trên GitHub Actions tại [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)):
 
@@ -260,13 +260,13 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 ```
 
 <details>
-<summary><strong>Chi tiết 40 kịch bản kiểm thử trong <code>tests/Library.Tests/</code></strong></summary>
+<summary><strong>Chi tiết 41 kịch bản kiểm thử trong <code>tests/Library.Tests/</code></strong></summary>
 
 | Tệp kiểm thử | Số test | Phạm vi kiểm chứng |
 | :--- | :---: | :--- |
 | `ReservationProcessingTests.cs` | 11 | Nghiệp vụ lõi `ReservationService`: duyệt, từ chối, Idempotent Consumer, chuyển trạng thái `Borrowed`/`Returned`, hủy hoàn kho, ghi `AuditLog` |
 | `SqliteConcurrencyTests.cs` | 7 | Tranh chấp song song thực tế bằng `Task.WhenAll` trên SQLite WAL: 10 luồng đặt 1 bản sách, hủy song song Worker duyệt, trả/hủy đúp đồng thời, thu hồi quá hạn giữ `ExpireStaleHoldsAsync`, seed đồng thời |
-| `LibraryApiIntegrationTests.cs` | 6 | Kiểm thử tích hợp qua `WebApplicationFactory<Program>`: 5 API bắt buộc, phân quyền `401`/Bearer Token, Health Check `200`/`503`, chuẩn hóa `X-Correlation-ID` |
+| `LibraryApiIntegrationTests.cs` | 7 | Kiểm thử tích hợp qua `WebApplicationFactory<Program>`: 5 API tối thiểu hoạt động công khai không cần token, cưỡng chế `401` trên toàn bộ 11 API Thủ thư và xác thực Bearer Token, Health Check `200`/`503`, chuẩn hóa `X-Correlation-ID` |
 | `DistributedFeaturesTests.cs` | 13 | `Idempotency-Key` replay (`202` → `200`), lưu & dọn `OutboxMessage`, `/dashboard/snapshot` & nén Gzip (loại trừ SSE), RabbitMQ negative cooldown fast-fail, `/metrics` loại trừ infra/health `503`, CSV UTF-8 BOM chống formula injection, Rate Limiting theo `X-Forwarded-For` (`429`), SSE `/events/stream`, `GET /` → Swagger/JSON, `/favicon.ico` `204`, JSON hỏng trả `400` ProblemDetails |
 | `WorkerHelpersTests.cs` | 3 | Đọc header `x-retry-count`, cắt giới hạn độ dài thông điệp audit và chuẩn hóa `CorrelationId` |
 
@@ -278,7 +278,7 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 
 ```text
 .
-├── .github/workflows/ci.yml              # CI build /warnaserror, chạy 40 xUnit tests và kiểm tra Compose
+├── .github/workflows/ci.yml              # CI build /warnaserror, chạy 41 xUnit tests và kiểm tra Compose
 ├── .editorconfig                         # Quy ước định dạng mã nguồn C# / .NET 10
 ├── .dockerignore                         # Loại trừ bin/, obj/, .git/, .localdata/ khi build image
 ├── .env.example                          # Mẫu biến môi trường cổng host và tài khoản thủ thư
@@ -289,9 +289,9 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 │   ├── Library.Infrastructure/           # EF Core (PostgreSQL & SQLite WAL), Atomic SQL, RabbitMQ Confirms
 │   ├── Library.API/                      # Minimal API (27 endpoints), SSE, Metrics, Rate Limiter, Bearer Auth
 │   ├── Library.Worker/                   # Consumer RabbitMQ, Outbox Relay, Hold Expiry Sweeper, Retry & DLQ
-│   ├── Library.WebClient/                # Reverse Proxy (REST/CSV/SSE) và giao diện Web (8 màn hình)
+│   ├── Library.WebClient/                # Reverse Proxy (REST/CSV/SSE) và giao diện Web tách 2 khu vực (Bạn đọc / Thủ thư)
 │   └── Library.ConsoleClient/            # Ứng dụng dòng lệnh CLI (13 chức năng)
-├── tests/Library.Tests/                  # 40 kiểm thử tự động (xUnit)
+├── tests/Library.Tests/                  # 41 kiểm thử tự động (xUnit)
 ├── docs/
 │   ├── KICH-BAN-DEMO-BAO-VE.md           # Kịch bản trình bày 5–7 phút và 12 câu hỏi vấn đáp
 │   └── assets/                           # Banner, sơ đồ kiến trúc SVG và ảnh chụp giao diện thực tế
