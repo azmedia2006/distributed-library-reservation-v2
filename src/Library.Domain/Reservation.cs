@@ -12,6 +12,7 @@ public class Reservation
     public string? CorrelationId { get; set; }
     public string? IdempotencyKey { get; set; }
     public bool PublishedToQueue { get; set; }
+    public int RenewalCount { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ProcessedAt { get; set; }
     public DateTime? HoldExpiresAtUtc { get; set; }

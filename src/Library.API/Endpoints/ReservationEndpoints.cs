@@ -255,6 +255,7 @@ public static class ReservationEndpoints
                 reservation.CreatedAt,
                 reservation.HoldExpiresAtUtc,
                 reservation.DueAtUtc,
+                reservation.RenewalCount,
                 IsOverdue = false,
                 correlationId,
                 idempotencyKey,
@@ -322,7 +323,7 @@ public static class ReservationEndpoints
             sb.AppendLine(CsvExportHelper.BuildRow(
                 "ReservationId", "BookTitle", "UserName", "UserEmail", "Status",
                 "CreatedAtUtc", "ProcessedAtUtc", "HoldExpiresAtUtc", "BorrowedAtUtc",
-                "DueAtUtc", "ReturnedAtUtc", "IsOverdue", "CorrelationId", "IdempotencyKey", "ReasonMessage"));
+                "DueAtUtc", "ReturnedAtUtc", "IsOverdue", "RenewalCount", "CorrelationId", "IdempotencyKey", "ReasonMessage"));
 
             foreach (var r in rows)
             {
@@ -340,6 +341,7 @@ public static class ReservationEndpoints
                     r.DueAtUtc?.ToString("O") ?? string.Empty,
                     r.ReturnedAt?.ToString("O") ?? string.Empty,
                     isOverdue ? "true" : "false",
+                    r.RenewalCount.ToString(),
                     r.CorrelationId ?? string.Empty,
                     r.IdempotencyKey ?? string.Empty,
                     r.ReasonMessage ?? string.Empty));
@@ -352,6 +354,88 @@ public static class ReservationEndpoints
         .AddEndpointFilter<RequireLibrarianEndpointFilter>()
         .WithName("ExportReservationsCsv")
         .WithSummary("Xuất danh sách phiếu đặt mượn ra tệp CSV (UTF-8 BOM, yêu cầu Thủ thư)");
+
+        group.MapGet("/overdue", async (
+            HttpContext ctx,
+            [FromQuery] int? expiringWithinHours,
+            LibraryDbContext db,
+            CancellationToken ct) =>
+        {
+            var windowHours = expiringWithinHours ?? 6;
+            if (windowHours is < 1 or > 48)
+            {
+                return ApiResponses.Problem(
+                    ctx,
+                    StatusCodes.Status400BadRequest,
+                    "Tham số không hợp lệ",
+                    "Tham số 'expiringWithinHours' phải nằm trong khoảng từ 1 đến 48 giờ.");
+            }
+
+            var now = DateTime.UtcNow;
+            var expiringCutoff = now.AddHours(windowHours);
+
+            var overdueRows = await db.Reservations
+                .AsNoTracking()
+                .Include(r => r.Book)
+                .Include(r => r.User)
+                .Where(r => r.Status == ReservationStatus.Borrowed &&
+                            r.DueAtUtc != null &&
+                            r.DueAtUtc < now)
+                .OrderBy(r => r.DueAtUtc)
+                .ToListAsync(ct);
+
+            var expiringRows = await db.Reservations
+                .AsNoTracking()
+                .Include(r => r.Book)
+                .Include(r => r.User)
+                .Where(r => r.Status == ReservationStatus.Reserved &&
+                            r.HoldExpiresAtUtc != null &&
+                            r.HoldExpiresAtUtc > now &&
+                            r.HoldExpiresAtUtc <= expiringCutoff)
+                .OrderBy(r => r.HoldExpiresAtUtc)
+                .ToListAsync(ct);
+
+            var overdueReservations = overdueRows.Select(r =>
+            {
+                var dueAtUtc = DateTime.SpecifyKind(r.DueAtUtc!.Value, DateTimeKind.Utc);
+                var hoursOverdue = Math.Round(Math.Max(0, (now - dueAtUtc).TotalHours), 2);
+                return new OverdueReservationItem(
+                    r.Id,
+                    r.BookId,
+                    r.Book?.Title ?? string.Empty,
+                    r.UserId,
+                    r.User?.FullName ?? string.Empty,
+                    r.Status.ToString(),
+                    dueAtUtc,
+                    r.RenewalCount,
+                    hoursOverdue);
+            }).ToList();
+
+            var expiringSoonHolds = expiringRows.Select(r =>
+            {
+                var holdExpiresAtUtc = DateTime.SpecifyKind(r.HoldExpiresAtUtc!.Value, DateTimeKind.Utc);
+                var hoursRemaining = Math.Round(Math.Max(0, (holdExpiresAtUtc - now).TotalHours), 2);
+                return new ExpiringHoldItem(
+                    r.Id,
+                    r.BookId,
+                    r.Book?.Title ?? string.Empty,
+                    r.UserId,
+                    r.User?.FullName ?? string.Empty,
+                    r.Status.ToString(),
+                    holdExpiresAtUtc,
+                    hoursRemaining);
+            }).ToList();
+
+            return Results.Ok(new OverdueSummaryResponse(
+                now,
+                overdueReservations.Count,
+                expiringSoonHolds.Count,
+                overdueReservations,
+                expiringSoonHolds));
+        })
+        .AddEndpointFilter<RequireLibrarianEndpointFilter>()
+        .WithName("GetOverdueReservations")
+        .WithSummary("Báo cáo danh sách phiếu mượn quá hạn và phiếu giữ chỗ sắp hết hạn (yêu cầu quyền Thủ thư)");
 
         group.MapGet("/{id:guid}", async (Guid id, HttpContext ctx, LibraryDbContext db, CancellationToken ct) =>
         {
@@ -402,6 +486,7 @@ public static class ReservationEndpoints
                 reservation.BorrowedAt,
                 reservation.DueAtUtc,
                 reservation.ReturnedAt,
+                reservation.RenewalCount,
                 isOverdue,
                 auditTrail
             });
@@ -494,6 +579,7 @@ public static class ReservationEndpoints
                     r.BorrowedAt,
                     r.DueAtUtc,
                     r.ReturnedAt,
+                    r.RenewalCount,
                     IsOverdue = r.Status == ReservationStatus.Borrowed && r.DueAtUtc.HasValue && r.DueAtUtc.Value < now
                 })
                 .ToListAsync(ct);
@@ -549,6 +635,7 @@ public static class ReservationEndpoints
                 result.Reservation.BorrowedAt,
                 result.Reservation.DueAtUtc,
                 result.Reservation.ReturnedAt,
+                result.Reservation.RenewalCount,
                 isOverdue,
                 AvailableCopies = result.AvailableCopies
             });
@@ -556,6 +643,60 @@ public static class ReservationEndpoints
         .AddEndpointFilter<RequireLibrarianEndpointFilter>()
         .WithName("UpdateReservationStatus")
         .WithSummary("Xác nhận bàn giao sách (Borrowed) hoặc hoàn trả sách (Returned) (yêu cầu quyền Thủ thư)");
+
+        group.MapPost("/{id:guid}/renew", async (
+            Guid id,
+            HttpContext ctx,
+            [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RenewReservationRequest? req,
+            IReservationService reservationService,
+            LibraryEventBus eventBus,
+            CancellationToken ct) =>
+        {
+            var extraDays = req?.ExtraDays ?? ReservationService.DefaultRenewalDays;
+            if (extraDays is < ReservationService.MinRenewalDays or > ReservationService.MaxRenewalDays)
+            {
+                return ApiResponses.Problem(
+                    ctx,
+                    StatusCodes.Status400BadRequest,
+                    "Số ngày gia hạn không hợp lệ",
+                    $"Số ngày gia hạn (extraDays) phải nằm trong khoảng từ {ReservationService.MinRenewalDays} đến {ReservationService.MaxRenewalDays} ngày.");
+            }
+
+            var cid = ApiResponses.GetCorrelationId(ctx);
+            var staffName = ctx.Items[RequireLibrarianEndpointFilter.StaffUsernameItemKey]?.ToString();
+
+            var result = await reservationService.RenewReservationAsync(id, extraDays, staffName, cid, ct);
+            if (result.Outcome == ReservationRenewalOutcome.NotFound)
+            {
+                return ApiResponses.Problem(
+                    ctx,
+                    StatusCodes.Status404NotFound,
+                    "Không tìm thấy đơn đặt mượn",
+                    result.ErrorMessage ?? "Không tìm thấy yêu cầu đặt mượn.");
+            }
+
+            if (result.Outcome != ReservationRenewalOutcome.Success || result.Reservation is null)
+            {
+                return ApiResponses.Problem(
+                    ctx,
+                    StatusCodes.Status400BadRequest,
+                    "Không thể gia hạn phiếu mượn",
+                    result.ErrorMessage ?? "Phiếu mượn không đủ điều kiện gia hạn.");
+            }
+
+            eventBus.NotifyLocalChange();
+
+            return Results.Ok(new RenewReservationResponse(
+                result.Reservation.Id,
+                result.Reservation.Status.ToString(),
+                result.Reservation.DueAtUtc,
+                result.Reservation.RenewalCount,
+                result.MaxRenewals,
+                $"Đã gia hạn phiếu mượn thêm {extraDays} ngày (lần {result.Reservation.RenewalCount}/{result.MaxRenewals})."));
+        })
+        .AddEndpointFilter<RequireLibrarianEndpointFilter>()
+        .WithName("RenewReservation")
+        .WithSummary("Gia hạn phiếu đang mượn (Borrowed, tối đa 2 lần, mỗi lần 1-14 ngày, yêu cầu quyền Thủ thư)");
 
         group.MapPost("/{id:guid}/cancel", async (
             Guid id,
@@ -632,6 +773,7 @@ public static class ReservationEndpoints
             existing.CreatedAt,
             existing.HoldExpiresAtUtc,
             existing.DueAtUtc,
+            existing.RenewalCount,
             isOverdue,
             correlationId = existing.CorrelationId,
             idempotencyKey = existing.IdempotencyKey,

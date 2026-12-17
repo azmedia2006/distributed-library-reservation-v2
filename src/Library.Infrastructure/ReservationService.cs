@@ -27,6 +27,23 @@ public record ReservationStatusUpdateResult(
     Reservation? Reservation,
     int? AvailableCopies);
 
+public enum ReservationRenewalOutcome
+{
+    Success,
+    NotFound,
+    BusinessRuleViolation
+}
+
+public record ReservationRenewalResult(
+    ReservationRenewalOutcome Outcome,
+    string? ErrorMessage,
+    Reservation? Reservation,
+    int MaxRenewals = ReservationService.MaxRenewals)
+{
+    public bool Success => Outcome == ReservationRenewalOutcome.Success;
+    public bool NotFound => Outcome == ReservationRenewalOutcome.NotFound;
+}
+
 public interface IReservationService
 {
     Task<ReservationProcessResult> ProcessReservationAsync(
@@ -48,6 +65,13 @@ public interface IReservationService
         string? actor = null,
         CancellationToken ct = default);
 
+    Task<ReservationRenewalResult> RenewReservationAsync(
+        Guid reservationId,
+        int extraDays = ReservationService.DefaultRenewalDays,
+        string? staffUsername = null,
+        string? correlationId = null,
+        CancellationToken ct = default);
+
     Task<int> ExpireStaleHoldsAsync(CancellationToken ct = default);
 }
 
@@ -56,6 +80,10 @@ public sealed class ReservationService(
     ILogger<ReservationService> logger,
     IOptions<WorkerOptions>? workerOptions = null) : IReservationService
 {
+    public const int MaxRenewals = 2;
+    public const int DefaultRenewalDays = 7;
+    public const int MinRenewalDays = 1;
+    public const int MaxRenewalDays = 14;
     private const string ApprovedReasonMessage =
         "Đã xác nhận giữ sách thành công. Vui lòng đến quầy thư viện để nhận sách trước thời hạn giữ chỗ.";
     private const string OutOfStockReasonMessage =
@@ -156,6 +184,35 @@ public sealed class ReservationService(
             nameof(CancelReservationAsync),
             token => CancelReservationRelationalAsync(reservationId, customReason, correlationId, actor, token),
             ct);
+    }
+
+    public async Task<ReservationRenewalResult> RenewReservationAsync(
+        Guid reservationId,
+        int extraDays = DefaultRenewalDays,
+        string? staffUsername = null,
+        string? correlationId = null,
+        CancellationToken ct = default)
+    {
+        if (extraDays is < MinRenewalDays or > MaxRenewalDays)
+        {
+            return new ReservationRenewalResult(
+                ReservationRenewalOutcome.BusinessRuleViolation,
+                $"Số ngày gia hạn phải nằm trong khoảng từ {MinRenewalDays} đến {MaxRenewalDays} ngày.",
+                null);
+        }
+
+        if (!_db.Database.IsRelational())
+        {
+            return await RenewReservationInMemoryAsync(reservationId, extraDays, staffUsername, correlationId, ct);
+        }
+
+        return await ConcurrencyExecutionHelper.ExecuteWithRetryAsync(
+            _db,
+            _logger,
+            nameof(RenewReservationAsync),
+            token => RenewReservationRelationalAsync(reservationId, extraDays, staffUsername, correlationId, token),
+            ct,
+            maxRetries: 8);
     }
 
     public async Task<int> ExpireStaleHoldsAsync(CancellationToken ct = default)
@@ -642,6 +699,164 @@ public sealed class ReservationService(
         }
     }
 
+    private async Task<ReservationRenewalResult> RenewReservationRelationalAsync(
+        Guid reservationId,
+        int extraDays,
+        string? staffUsername,
+        string? correlationId,
+        CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var snapshot = await _db.Reservations
+            .AsNoTracking()
+            .Include(r => r.Book)
+            .FirstOrDefaultAsync(r => r.Id == reservationId, ct);
+
+        if (snapshot is null)
+        {
+            return new ReservationRenewalResult(
+                ReservationRenewalOutcome.NotFound,
+                "Không tìm thấy yêu cầu đặt mượn.",
+                null);
+        }
+
+        var violation = ValidateRenewalEligibility(snapshot, now);
+        if (violation is not null)
+        {
+            return new ReservationRenewalResult(
+                ReservationRenewalOutcome.BusinessRuleViolation,
+                violation,
+                snapshot);
+        }
+
+        var expectedRenewalCount = snapshot.RenewalCount;
+        var currentDueAtUtc = DateTime.SpecifyKind(snapshot.DueAtUtc!.Value, DateTimeKind.Utc);
+        var newRenewalCount = expectedRenewalCount + 1;
+        var newDueAtUtc = currentDueAtUtc.AddDays(extraDays);
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var transactionCompleted = false;
+        try
+        {
+            var updateNow = DateTime.UtcNow;
+            var affected = await _db.Reservations
+                .Where(r => r.Id == reservationId &&
+                            r.Status == ReservationStatus.Borrowed &&
+                            r.DueAtUtc != null &&
+                            r.DueAtUtc > updateNow &&
+                            r.RenewalCount == expectedRenewalCount &&
+                            r.RenewalCount < MaxRenewals)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.RenewalCount, newRenewalCount)
+                    .SetProperty(r => r.DueAtUtc, newDueAtUtc)
+                    .SetProperty(
+                        r => r.ReasonMessage,
+                        $"Đã gia hạn mượn sách lần {newRenewalCount}/{MaxRenewals} (+{extraDays} ngày, hạn trả mới {newDueAtUtc:dd/MM/yyyy})."), ct);
+
+            if (affected == 0)
+            {
+                await transaction.RollbackAsync(ct);
+                transactionCompleted = true;
+
+                var latest = await _db.Reservations
+                    .AsNoTracking()
+                    .Include(r => r.Book)
+                    .FirstOrDefaultAsync(r => r.Id == reservationId, ct);
+
+                if (latest is null)
+                {
+                    return new ReservationRenewalResult(
+                        ReservationRenewalOutcome.NotFound,
+                        "Không tìm thấy yêu cầu đặt mượn.",
+                        null);
+                }
+
+                var latestViolation = ValidateRenewalEligibility(latest, DateTime.UtcNow);
+                if (latestViolation is not null)
+                {
+                    return new ReservationRenewalResult(
+                        ReservationRenewalOutcome.BusinessRuleViolation,
+                        latestViolation,
+                        latest);
+                }
+
+                throw new DbUpdateConcurrencyException(
+                    $"Concurrent renewal detected for reservation {reservationId}; retrying with latest RenewalCount={latest.RenewalCount}.");
+            }
+
+            var updatedReservation = await _db.Reservations
+                .AsNoTracking()
+                .Include(r => r.Book)
+                .FirstAsync(r => r.Id == reservationId, ct);
+            updatedReservation.DueAtUtc = newDueAtUtc;
+
+            var cid = !string.IsNullOrWhiteSpace(updatedReservation.CorrelationId)
+                ? updatedReservation.CorrelationId
+                : AuditMessageHelper.SanitizeCorrelationId(correlationId);
+
+            var actorSuffix = string.IsNullOrWhiteSpace(staffUsername) ? string.Empty : $" (Thủ thư: {staffUsername})";
+            var auditMsg =
+                $"Gia hạn phiếu mượn #{reservationId.ToString()[..8]} ('{updatedReservation.Book?.Title}') thêm {extraDays} ngày (lần {updatedReservation.RenewalCount}/{MaxRenewals}, hạn trả mới {newDueAtUtc:dd/MM/yyyy}){actorSuffix}.";
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ReservationId = reservationId,
+                CorrelationId = cid,
+                ServiceName = "Library.API",
+                EventType = "LoanRenewed",
+                Message = AuditMessageHelper.ClampMessage(auditMsg)
+            });
+
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            transactionCompleted = true;
+
+            _logger.LogInformation(
+                "[CorrelationId: {CorrelationId}] Renewed Reservation {ReservationId} (+{ExtraDays}d, RenewalCount={RenewalCount}/{MaxRenewals}, DueAtUtc={DueAtUtc:O}, Actor={Actor})",
+                cid, reservationId, extraDays, updatedReservation.RenewalCount, MaxRenewals, newDueAtUtc, staffUsername ?? "system");
+
+            return new ReservationRenewalResult(
+                ReservationRenewalOutcome.Success,
+                null,
+                updatedReservation);
+        }
+        catch
+        {
+            if (!transactionCompleted)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+            }
+
+            throw;
+        }
+    }
+
+    private static string? ValidateRenewalEligibility(Reservation reservation, DateTime now)
+    {
+        if (reservation.Status != ReservationStatus.Borrowed)
+        {
+            return $"Chỉ phiếu đang ở trạng thái 'Borrowed' (Đang mượn) mới có thể gia hạn. Trạng thái hiện tại: '{reservation.Status}'.";
+        }
+
+        if (!reservation.DueAtUtc.HasValue)
+        {
+            return "Phiếu mượn chưa có thời hạn trả sách hợp lệ để gia hạn.";
+        }
+
+        var dueAtUtc = DateTime.SpecifyKind(reservation.DueAtUtc.Value, DateTimeKind.Utc);
+        if (dueAtUtc <= now)
+        {
+            return "Không thể gia hạn phiếu đã quá hạn trả sách. Vui lòng thu hồi sách và xử lý quá hạn tại quầy.";
+        }
+
+        if (reservation.RenewalCount >= MaxRenewals)
+        {
+            return $"Phiếu mượn đã đạt giới hạn tối đa {MaxRenewals} lần gia hạn.";
+        }
+
+        return null;
+    }
+
     private async Task<ReservationProcessResult> ProcessReservationInMemoryAsync(
         ReservationRequestedMessage message,
         string fallbackCid,
@@ -974,6 +1189,72 @@ public sealed class ReservationService(
             }
 
             return expired.Count;
+        }
+        finally
+        {
+            ConcurrencyExecutionHelper.InMemoryGate.Release();
+        }
+    }
+
+    private async Task<ReservationRenewalResult> RenewReservationInMemoryAsync(
+        Guid reservationId,
+        int extraDays,
+        string? staffUsername,
+        string? correlationId,
+        CancellationToken ct)
+    {
+        await ConcurrencyExecutionHelper.InMemoryGate.WaitAsync(ct);
+        try
+        {
+            var reservation = await _db.Reservations
+                .Include(r => r.Book)
+                .FirstOrDefaultAsync(r => r.Id == reservationId, ct);
+
+            if (reservation is null)
+            {
+                return new ReservationRenewalResult(
+                    ReservationRenewalOutcome.NotFound,
+                    "Không tìm thấy yêu cầu đặt mượn.",
+                    null);
+            }
+
+            var now = DateTime.UtcNow;
+            var violation = ValidateRenewalEligibility(reservation, now);
+            if (violation is not null)
+            {
+                return new ReservationRenewalResult(
+                    ReservationRenewalOutcome.BusinessRuleViolation,
+                    violation,
+                    reservation);
+            }
+
+            var currentDueAtUtc = DateTime.SpecifyKind(reservation.DueAtUtc!.Value, DateTimeKind.Utc);
+            var newDueAtUtc = currentDueAtUtc.AddDays(extraDays);
+            reservation.RenewalCount += 1;
+            reservation.DueAtUtc = newDueAtUtc;
+            reservation.ReasonMessage =
+                $"Đã gia hạn mượn sách lần {reservation.RenewalCount}/{MaxRenewals} (+{extraDays} ngày, hạn trả mới {newDueAtUtc:dd/MM/yyyy}).";
+
+            var cid = !string.IsNullOrWhiteSpace(reservation.CorrelationId)
+                ? reservation.CorrelationId
+                : AuditMessageHelper.SanitizeCorrelationId(correlationId);
+
+            var actorSuffix = string.IsNullOrWhiteSpace(staffUsername) ? string.Empty : $" (Thủ thư: {staffUsername})";
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ReservationId = reservation.Id,
+                CorrelationId = cid,
+                ServiceName = "Library.API",
+                EventType = "LoanRenewed",
+                Message = AuditMessageHelper.ClampMessage(
+                    $"Gia hạn phiếu mượn #{reservation.Id.ToString()[..8]} ('{reservation.Book?.Title}') thêm {extraDays} ngày (lần {reservation.RenewalCount}/{MaxRenewals}, hạn trả mới {newDueAtUtc:dd/MM/yyyy}){actorSuffix}.")
+            });
+
+            await _db.SaveChangesAsync(ct);
+            return new ReservationRenewalResult(
+                ReservationRenewalOutcome.Success,
+                null,
+                reservation);
         }
         finally
         {

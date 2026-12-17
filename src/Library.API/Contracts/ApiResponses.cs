@@ -26,3 +26,39 @@ public static class ApiResponses
             });
     }
 }
+
+public record RenewReservationResponse(
+    Guid Id,
+    string Status,
+    DateTime? DueAtUtc,
+    int RenewalCount,
+    int MaxRenewals,
+    string Message);
+
+public record OverdueReservationItem(
+    Guid Id,
+    Guid BookId,
+    string BookTitle,
+    Guid UserId,
+    string UserName,
+    string Status,
+    DateTime DueAtUtc,
+    int RenewalCount,
+    double HoursOverdue);
+
+public record ExpiringHoldItem(
+    Guid Id,
+    Guid BookId,
+    string BookTitle,
+    Guid UserId,
+    string UserName,
+    string Status,
+    DateTime HoldExpiresAtUtc,
+    double HoursRemaining);
+
+public record OverdueSummaryResponse(
+    DateTime GeneratedAtUtc,
+    int OverdueCount,
+    int ExpiringSoonCount,
+    IReadOnlyList<OverdueReservationItem> OverdueReservations,
+    IReadOnlyList<ExpiringHoldItem> ExpiringSoonHolds);

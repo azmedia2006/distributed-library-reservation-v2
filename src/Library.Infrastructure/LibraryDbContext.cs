@@ -51,14 +51,21 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
 
         modelBuilder.Entity<Reservation>(entity =>
         {
+            entity.ToTable("Reservations", table =>
+            {
+                table.HasCheckConstraint("CK_Reservations_RenewalCount_NonNegative", "\"RenewalCount\" >= 0");
+            });
+
             entity.HasKey(r => r.Id);
             entity.Property(r => r.CorrelationId).HasMaxLength(100);
             entity.Property(r => r.IdempotencyKey).HasMaxLength(64);
             entity.Property(r => r.ReasonMessage).HasMaxLength(500);
             entity.Property(r => r.PublishedToQueue).HasDefaultValue(false);
+            entity.Property(r => r.RenewalCount).HasDefaultValue(0);
             entity.HasIndex(r => new { r.UserId, r.Status });
             entity.HasIndex(r => new { r.Status, r.CreatedAt });
             entity.HasIndex(r => new { r.Status, r.HoldExpiresAtUtc });
+            entity.HasIndex(r => new { r.Status, r.DueAtUtc });
             entity.HasIndex(r => r.IdempotencyKey)
                   .IsUnique()
                   .HasFilter("\"IdempotencyKey\" IS NOT NULL AND \"IdempotencyKey\" <> ''");
@@ -185,10 +192,16 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
             """ALTER TABLE "Reservations" ADD COLUMN IF NOT EXISTS "DueAtUtc" timestamp with time zone;""", ct);
 
         await context.Database.ExecuteSqlRawAsync(
+            """ALTER TABLE "Reservations" ADD COLUMN IF NOT EXISTS "RenewalCount" integer NOT NULL DEFAULT 0;""", ct);
+
+        await context.Database.ExecuteSqlRawAsync(
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_Reservations_IdempotencyKey" ON "Reservations" ("IdempotencyKey") WHERE "IdempotencyKey" IS NOT NULL AND "IdempotencyKey" <> '';""", ct);
 
         await context.Database.ExecuteSqlRawAsync(
             """CREATE INDEX IF NOT EXISTS "IX_Reservations_Status_HoldExpiresAtUtc" ON "Reservations" ("Status", "HoldExpiresAtUtc");""", ct);
+
+        await context.Database.ExecuteSqlRawAsync(
+            """CREATE INDEX IF NOT EXISTS "IX_Reservations_Status_DueAtUtc" ON "Reservations" ("Status", "DueAtUtc");""", ct);
 
         await context.Database.ExecuteSqlRawAsync(
             """
@@ -253,6 +266,11 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
                 ALTER TABLE "Books" ADD CONSTRAINT "CK_Books_AvailableCopies_Lte_Total" CHECK ("AvailableCopies" <= "TotalCopies");
             EXCEPTION WHEN duplicate_object THEN NULL;
             END $$;
+            DO $$
+            BEGIN
+                ALTER TABLE "Reservations" ADD CONSTRAINT "CK_Reservations_RenewalCount_NonNegative" CHECK ("RenewalCount" >= 0);
+            EXCEPTION WHEN duplicate_object THEN NULL;
+            END $$;
             """, ct);
     }
 
@@ -264,9 +282,20 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
         const int maxAttempts = 6;
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
+            var connection = context.Database.GetDbConnection();
+            var openedByUs = false;
             try
             {
+                // Open read-write first so SqlitePragmaInterceptor switches any legacy non-WAL DB file
+                // to WAL mode before EnsureCreatedAsync's Mode=ReadOnly existence probe runs.
+                if (connection.State != ConnectionState.Open)
+                {
+                    await context.Database.OpenConnectionAsync(ct);
+                    openedByUs = true;
+                }
+
                 await context.Database.EnsureCreatedAsync(ct);
+                await ApplySqliteSchemaUpgradesAsync(context, ct);
 
                 await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
                 await InsertSeedEntitiesIdempotentlyAsync(context, ct);
@@ -282,6 +311,66 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
                     "SQLite initialization contention (attempt {Attempt}/{MaxAttempts}): {Message}",
                     attempt, maxAttempts, ex.Message);
                 await Task.Delay(100 * attempt, ct);
+            }
+            finally
+            {
+                if (openedByUs && connection.State == ConnectionState.Open)
+                {
+                    await context.Database.CloseConnectionAsync();
+                }
+            }
+        }
+    }
+
+    private static async Task ApplySqliteSchemaUpgradesAsync(LibraryDbContext context, CancellationToken ct)
+    {
+        var connection = context.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await context.Database.OpenConnectionAsync(ct);
+        }
+
+        try
+        {
+            var hasRenewalCount = false;
+            await using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = """PRAGMA table_info("Reservations");""";
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    if (string.Equals(reader.GetString(1), "RenewalCount", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasRenewalCount = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasRenewalCount)
+            {
+                try
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "Reservations" ADD COLUMN "RenewalCount" INTEGER NOT NULL DEFAULT 0 CHECK ("RenewalCount" >= 0);""",
+                        ct);
+                }
+                catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Another instance added the column concurrently; safe to ignore.
+                }
+            }
+
+            await context.Database.ExecuteSqlRawAsync(
+                """CREATE INDEX IF NOT EXISTS "IX_Reservations_Status_DueAtUtc" ON "Reservations" ("Status", "DueAtUtc");""",
+                ct);
+        }
+        finally
+        {
+            if (shouldClose)
+            {
+                await context.Database.CloseConnectionAsync();
             }
         }
     }
