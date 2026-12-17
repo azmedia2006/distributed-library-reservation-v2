@@ -142,6 +142,18 @@ api.MapGet("/auth/me", (HttpContext ctx, ApiProxyService proxy) =>
 api.MapPost("/auth/logout", (HttpContext ctx, ApiProxyService proxy) =>
     proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/auth/logout"));
 
+api.MapPost("/auth/reader/register", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/auth/reader/register"));
+
+api.MapPost("/auth/reader/login", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/auth/reader/login"));
+
+api.MapGet("/auth/reader/me", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardGetAsync(ctx, "/auth/reader/me"));
+
+api.MapPost("/auth/reader/logout", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/auth/reader/logout"));
+
 api.MapGet("/audit-logs", (HttpContext ctx, ApiProxyService proxy, string? service, string? search, int? limit, int? page, int? pageSize) =>
 {
     List<string> qs = [];

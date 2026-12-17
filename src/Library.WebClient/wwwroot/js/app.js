@@ -23,6 +23,25 @@ const STATUS_LABELS = {
 
 const GUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function loadStoredReaderUser() {
+  try {
+    const raw = localStorage.getItem('lib_reader_user');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.id) {
+      return {
+        id: String(parsed.id),
+        fullName: String(parsed.fullName || ''),
+        email: String(parsed.email || ''),
+        phoneNumber: String(parsed.phoneNumber || '')
+      };
+    }
+  } catch {
+    // Bỏ qua dữ liệu lưu trữ hỏng.
+  }
+  return null;
+}
+
 const state = {
   activeView: 'catalog',
   pendingAdminView: null,
@@ -32,6 +51,9 @@ const state = {
   auditService: '',
   staffToken: localStorage.getItem('lib_staff_token') || '',
   staffName: localStorage.getItem('lib_staff_name') || localStorage.getItem('lib_staff_user') || '',
+  readerToken: localStorage.getItem('lib_reader_token') || '',
+  readerUser: loadStoredReaderUser(),
+  readerLoggingOut: false,
   theme: localStorage.getItem('lib_theme') || 'light',
   sidebarCollapsed: localStorage.getItem('lib_sidebar_collapsed') === '1',
   members: [],
@@ -194,6 +216,20 @@ function authHeaders(extra = {}) {
   return requestHeaders(extra, true);
 }
 
+function readerAuthHeaders(extra = {}) {
+  const h = requestHeaders(extra, false);
+  if (state.readerToken) {
+    h['Authorization'] = `Bearer ${state.readerToken}`;
+  }
+  return h;
+}
+
+function activeAuthHeaders(extra = {}) {
+  if (state.staffToken) return authHeaders(extra);
+  if (state.readerToken) return readerAuthHeaders(extra);
+  return requestHeaders(extra, false);
+}
+
 function extractErrorMessage(data, fallback) {
   if (!data || typeof data !== 'object') return fallback;
   return data.message || data.detail || data.title || fallback;
@@ -353,25 +389,76 @@ const app = {
     return Boolean(state.staffToken);
   },
 
+  isReader() {
+    return !this.isStaff() && Boolean(state.readerToken && state.readerUser && state.readerUser.id);
+  },
+
+  isGuest() {
+    return !this.isStaff() && !this.isReader();
+  },
+
   normalizeViewName(raw) {
     const cleaned = String(raw || '').trim().toLowerCase();
     const mapped = cleaned === 'lab' ? 'labs' : cleaned;
     return VIEW_META[mapped] ? mapped : null;
   },
 
-  goToLogin(nextView, { expired = false } = {}) {
-    const safeNext = this.normalizeViewName(nextView) || 'dashboard';
-    const qs = new URLSearchParams({ next: safeNext });
+  goToLogin(nextView, { expired = false, mode = null } = {}) {
+    const fallbackView = (mode === 'reader' || mode === 'register') ? 'catalog' : 'dashboard';
+    const safeNext = this.normalizeViewName(nextView) || fallbackView;
+    const resolvedMode = mode || (ADMIN_VIEWS.has(safeNext) ? 'staff' : 'reader');
+    const qs = new URLSearchParams({ mode: resolvedMode, next: safeNext });
     if (expired) qs.set('expired', '1');
+    const loaderText = resolvedMode === 'register'
+      ? 'Đang mở trang đăng ký thẻ Bạn đọc...'
+      : (resolvedMode === 'reader' ? 'Đang mở trang đăng nhập Bạn đọc...' : 'Đang mở trang đăng nhập Thủ thư...');
     this.startTopLoader();
-    this.showPagePreloader('Đang mở trang đăng nhập Thủ thư...');
+    this.showPagePreloader(loaderText);
     this.disconnectSse(false);
     window.location.href = `/login?${qs.toString()}`;
   },
 
   syncAuthUi() {
-    document.getElementById('appShell')?.classList.toggle('is-staff', this.isStaff());
+    const shell = document.getElementById('appShell');
+    shell?.classList.toggle('is-staff', this.isStaff());
+    shell?.classList.toggle('is-reader', this.isReader());
     this.renderStaffPill();
+    this.renderReaderRoleUi();
+  },
+
+  renderReaderRoleUi() {
+    if (this.isStaff()) {
+      this.syncActiveReaderInfo();
+      return;
+    }
+
+    if (this.isReader()) {
+      const u = state.readerUser;
+      const av = initials(u.fullName || u.email);
+      const contact = [u.email, u.phoneNumber].filter(Boolean).join(' · ') || 'Thẻ bạn đọc';
+      const displayName = u.fullName || u.email || 'Bạn đọc';
+
+      setText('readerSelfAvatar', av);
+      setText('sidebarSelfAvatar', av);
+      setText('readerSelfNameInline', displayName);
+      setText('readerSelfMeta', contact);
+      setText('sidebarSelfName', displayName);
+      setText('sidebarSelfEmail', u.email || u.phoneNumber || 'Thẻ thư viện');
+      setText('readerSubLabel', `${displayName} · ${contact}`);
+      setText('readerTopPillText', `Bạn đọc: ${displayName} · Thoát`);
+
+      const selfBox = document.getElementById('sidebarReaderSelfBox');
+      if (selfBox) {
+        selfBox.title = `Bạn đọc: ${displayName} (${contact})`;
+      }
+      return;
+    }
+
+    // Chế độ Khách (Zero PII)
+    setText('readerSubLabel', 'Đăng nhập Bạn đọc để theo dõi sách đã đặt & đang mượn của riêng bạn.');
+    setText('userLoanCountBadge', '0');
+    setText('readerSelfLoanCount', '0');
+    setText('catalogReaderLoanCount', '0');
   },
 
   switchView(view) {
@@ -400,7 +487,7 @@ const app = {
       state.activeView = 'auth-gate';
       setText('authGateTarget', `Bạn đang mở: ${VIEW_META[resolved].page}`);
       const loginLink = document.getElementById('authGateLoginLink');
-      if (loginLink) loginLink.setAttribute('href', `/login?next=${encodeURIComponent(resolved)}`);
+      if (loginLink) loginLink.setAttribute('href', `/login?mode=staff&next=${encodeURIComponent(resolved)}`);
       document.getElementById('pane-auth-gate')?.classList.add('active');
       return;
     }
@@ -413,7 +500,10 @@ const app = {
     if (resolved === 'dashboard') loadTasks.push(this.loadDashboard());
     if (resolved === 'catalog') loadTasks.push(this.loadBooks(), this.loadUserLoans());
     if (resolved === 'manage') loadTasks.push(this.loadAllOrders(), this.loadOverdueAlerts());
-    if (resolved === 'members') this.renderMembers();
+    if (resolved === 'members') {
+      if (state.members.length === 0 && this.isStaff()) loadTasks.push(this.loadMembers());
+      else this.renderMembers();
+    }
     if (resolved === 'queues') loadTasks.push(this.loadTelemetry(), this.loadPrometheusMetrics());
     if (resolved === 'audit') loadTasks.push(this.loadAuditLogs());
     if (resolved === 'lookup') this.ensureLookupRecentChips();
@@ -532,10 +622,16 @@ const app = {
     state.pendingAdminView = null;
     state.overdueReport = null;
     state.overdueExpanded = false;
+    state.members = [];
     localStorage.removeItem('lib_staff_token');
     localStorage.removeItem('lib_staff_name');
     localStorage.removeItem('lib_staff_user');
-    state.recentOrders = [...state.userLoans].slice(0, 6);
+    const sideSel = document.getElementById('readerSelect');
+    const catSel = document.getElementById('catalogReaderSelect');
+    if (sideSel) sideSel.innerHTML = '';
+    if (catSel) catSel.innerHTML = '';
+    state.userLoans = this.isReader() ? state.userLoans : [];
+    state.recentOrders = this.isReader() ? [...state.userLoans].slice(0, 6) : [];
     const overdueBanner = document.getElementById('overdueAlertBanner');
     if (overdueBanner) overdueBanner.style.display = 'none';
     const manageBody = document.getElementById('manageTableBody');
@@ -545,6 +641,23 @@ const app = {
     const recentBox = document.getElementById('recentActivityList');
     if (recentBox) recentBox.innerHTML = '<div class="empty-box">Vui lòng đăng nhập Thủ thư để xem hoạt động hệ thống.</div>';
     this.syncAuthUi();
+    this.renderMembers();
+    this.renderVlCurlShowcase();
+    this.renderLookupRecentChips();
+  },
+
+  clearReaderSession() {
+    state.readerToken = '';
+    state.readerUser = null;
+    if (!this.isStaff()) {
+      state.userLoans = [];
+      state.recentOrders = [];
+    }
+    localStorage.removeItem('lib_reader_token');
+    localStorage.removeItem('lib_reader_user');
+    this.syncAuthUi();
+    this.renderVlCurlShowcase();
+    this.renderLookupRecentChips();
   },
 
   renderStaffPill() {
@@ -557,17 +670,25 @@ const app = {
     } else {
       btn.classList.remove('logged-in');
       btn.textContent = 'Đăng nhập thủ thư';
-      btn.title = 'Mở trang đăng nhập quyền Thủ thư (/login)';
+      btn.title = 'Mở trang đăng nhập quyền Thủ thư (/login?mode=staff)';
     }
   },
 
   handleHttpRejection(res, data) {
     if (res.status === 401) {
-      const wasStaff = Boolean(state.staffToken);
-      const returnView = state.pendingAdminView || this.normalizeViewName(state.activeView) || 'dashboard';
-      this.clearStaffSession();
-      this.goToLogin(returnView, { expired: wasStaff });
-      return true;
+      if (this.isStaff() || ADMIN_VIEWS.has(state.activeView)) {
+        const wasStaff = Boolean(state.staffToken);
+        const returnView = state.pendingAdminView || this.normalizeViewName(state.activeView) || 'dashboard';
+        this.clearStaffSession();
+        this.goToLogin(returnView, { expired: wasStaff, mode: 'staff' });
+        return true;
+      }
+      if (this.isReader()) {
+        this.clearReaderSession();
+        this.goToLogin('catalog', { expired: true, mode: 'reader' });
+        return true;
+      }
+      return false;
     }
 
     if (res.status === 429) {
@@ -609,6 +730,72 @@ const app = {
     return result;
   },
 
+  async validateReaderSession() {
+    if (this.isStaff()) {
+      return 'skipped';
+    }
+    if (!state.readerToken) {
+      if (state.readerUser) this.clearReaderSession();
+      else this.syncAuthUi();
+      return 'anonymous';
+    }
+
+    let result = 'offline';
+    try {
+      const res = await fetch(`${API_BASE}/auth/reader/me`, { headers: readerAuthHeaders() });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data.user && data.user.id) {
+          state.readerUser = {
+            id: String(data.user.id),
+            fullName: String(data.user.fullName || ''),
+            email: String(data.user.email || ''),
+            phoneNumber: String(data.user.phoneNumber || '')
+          };
+          localStorage.setItem('lib_reader_user', JSON.stringify(state.readerUser));
+          result = 'valid';
+        } else {
+          this.clearReaderSession();
+          result = 'expired';
+        }
+      } else if (res.status === 401) {
+        this.clearReaderSession();
+        result = 'expired';
+      }
+    } catch {
+      // Giữ trạng thái giao diện khi API tạm gián đoạn.
+    } finally {
+      this.syncAuthUi();
+    }
+    return result;
+  },
+
+  async handleReaderLogout() {
+    if (!state.readerToken || state.readerLoggingOut) return;
+    state.readerLoggingOut = true;
+    let revokedOnServer = false;
+    try {
+      const res = await fetch(`${API_BASE}/auth/reader/logout`, {
+        method: 'POST',
+        headers: readerAuthHeaders()
+      });
+      if (res.ok) {
+        revokedOnServer = true;
+      }
+    } catch {
+      // Bỏ qua lỗi mạng khi máy chủ tạm gián đoạn; vẫn xóa phiên cục bộ.
+    } finally {
+      state.readerLoggingOut = false;
+    }
+
+    this.clearReaderSession();
+    this.closeSheets();
+    await this.loadUserLoans();
+    notify(revokedOnServer
+      ? 'Đã đăng xuất &amp; thu hồi phiên Bạn đọc — chuyển về <strong>Chế độ Khách</strong>.'
+      : 'Đã đăng xuất Bạn đọc — chuyển về <strong>Chế độ Khách</strong>.');
+  },
+
   async handleStaffClick() {
     if (state.staffToken) {
       if (state.loggingOut) return;
@@ -631,11 +818,12 @@ const app = {
       this.clearStaffSession();
       this.closeSheets();
       this.switchView('catalog');
+      await this.loadUserLoans();
       notify(revokedOnServer
         ? 'Đã đăng xuất &amp; thu hồi phiên Thủ thư — chuyển về <strong>Cổng Bạn đọc</strong>.'
         : 'Đã đăng xuất — chuyển về <strong>Cổng Bạn đọc</strong>.');
     } else {
-      this.goToLogin(state.pendingAdminView || 'dashboard');
+      this.goToLogin(state.pendingAdminView || 'dashboard', { mode: 'staff' });
     }
   },
 
@@ -957,16 +1145,41 @@ const app = {
   },
 
   getActiveReaderId() {
-    return document.getElementById('readerSelect')?.value
-      || document.getElementById('catalogReaderSelect')?.value
-      || '';
+    if (this.isStaff()) {
+      return document.getElementById('readerSelect')?.value
+        || document.getElementById('catalogReaderSelect')?.value
+        || '';
+    }
+    if (this.isReader()) {
+      return state.readerUser?.id || '';
+    }
+    return '';
+  },
+
+  getActiveReaderInfo() {
+    if (this.isStaff()) {
+      const id = this.getActiveReaderId();
+      return state.members.find(m => m.id === id) || null;
+    }
+    if (this.isReader()) {
+      return state.readerUser || null;
+    }
+    return null;
   },
 
   async loadMembers(preferredId = null) {
+    // Tuyệt đối không gọi GET /api/users nếu chưa đăng nhập Thủ thư (tránh 401 & rò rỉ PII).
+    if (!this.isStaff()) {
+      state.members = [];
+      this.syncAuthUi();
+      return;
+    }
+
     try {
-      const res = await fetch(`${API_BASE}/users`, { headers: requestHeaders() });
+      const res = await fetch(`${API_BASE}/users`, { headers: authHeaders() });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (this.handleHttpRejection(res, err)) return;
         throw new Error(extractErrorMessage(err, 'Không thể tải danh sách bạn đọc.'));
       }
       state.members = await res.json();
@@ -998,6 +1211,7 @@ const app = {
       if (catSel) catSel.value = resolved;
 
       this.syncActiveReaderInfo();
+      this.renderVlCurlShowcase();
       this.renderMembers();
     } catch (err) {
       const errOpt = '<option value="">Lỗi kết nối API</option>';
@@ -1010,12 +1224,12 @@ const app = {
   },
 
   selectActiveReader(id, { reloadLoans = true } = {}) {
+    if (!this.isStaff()) return;
     const sideSel = document.getElementById('readerSelect');
     const catSel = document.getElementById('catalogReaderSelect');
     if (sideSel && sideSel.value !== id) sideSel.value = id;
     if (catSel && catSel.value !== id) catSel.value = id;
     state.userLoanMode = 'all';
-    if (!this.isStaff()) state.recentOrders = [];
     document.querySelectorAll('#userLoanSwitch .pill-option').forEach(b => {
       b.classList.toggle('active', b.getAttribute('data-loan-mode') === 'all');
     });
@@ -1025,6 +1239,10 @@ const app = {
   },
 
   syncActiveReaderInfo() {
+    if (!this.isStaff()) {
+      this.renderReaderRoleUi();
+      return;
+    }
     const id = this.getActiveReaderId();
     const member = state.members.find(m => m.id === id);
     const av = initials(member?.fullName);
@@ -1039,8 +1257,8 @@ const app = {
     const sideBox = document.getElementById('sidebarReaderBox');
     if (sideBox) {
       sideBox.title = member
-        ? `Bạn đọc đang chọn: ${member.fullName} — Nhấn để đổi`
-        : 'Bạn đọc đang thao tác đặt mượn';
+        ? `Trực quầy · Bạn đọc: ${member.fullName} — Nhấn để đổi`
+        : 'Trực quầy · Chọn bạn đọc đặt mượn';
     }
     this.renderMembers();
   },
@@ -1454,14 +1672,33 @@ const app = {
       const b = data;
       setText('detailSheetTitle', 'Chi tiết đầu sách & Tồn kho');
 
-      const holdersHtml = (b.activeHolders && b.activeHolders.length > 0)
-        ? b.activeHolders.map(h => `
+      const activeHolders = Array.isArray(b.activeHolders) ? b.activeHolders : [];
+      let holdersHtml = '<div style="font-size:12.5px;color:var(--text-muted);">Hiện chưa có bản sách nào đang được giữ hoặc mượn.</div>';
+      if (this.isStaff()) {
+        if (activeHolders.length > 0) {
+          holdersHtml = activeHolders.map(h => `
             <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px;">
               <span>${esc(h.userName)} (<button class="text-action mono" data-drawer-order="${esc(h.id)}">#${esc(h.id.slice(0, 8))}</button>)</span>
               <span class="badge badge-${esc(h.status)}">${esc(h.status)}</span>
             </div>
-          `).join('')
-        : '<div style="font-size:12.5px;color:var(--text-muted);">Hiện chưa có bạn đọc nào đang giữ hoặc mượn cuốn sách này.</div>';
+          `).join('');
+        }
+      } else if (activeHolders.length > 0) {
+        const ownHolders = this.isReader()
+          ? activeHolders.filter(h => (h.userId && h.userId === state.readerUser?.id) || (state.userLoans.some(l => l.id === h.id)))
+          : [];
+        const otherCount = Math.max(0, activeHolders.length - ownHolders.length);
+        const ownHtml = ownHolders.map(h => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px;">
+            <span>Phiếu của bạn (<button class="text-action mono" data-drawer-order="${esc(h.id)}">#${esc(h.id.slice(0, 8))}</button>)</span>
+            <span class="badge badge-${esc(h.status)}">${esc(h.status)}</span>
+          </div>
+        `).join('');
+        const anonHtml = otherCount > 0
+          ? `<div style="font-size:12.5px;color:var(--text-muted);padding-top:${ownHolders.length ? '7px' : '0'};">Hiện có <strong>${otherCount}</strong> bản đang được bạn đọc khác giữ hoặc mượn (ẩn danh tính để bảo vệ riêng tư).</div>`
+          : '';
+        holdersHtml = ownHtml + anonHtml;
+      }
 
       const staffEditHtml = this.isStaff()
         ? `
@@ -1559,6 +1796,12 @@ const app = {
   },
 
   async reserveSingle(bookId) {
+    if (this.isGuest()) {
+      notify('Vui lòng <strong>đăng nhập Bạn đọc</strong> để đặt mượn sách. Đang chuyển tới trang đăng nhập...');
+      setTimeout(() => this.goToLogin('catalog', { mode: 'reader' }), 550);
+      return;
+    }
+
     const userId = this.getActiveReaderId();
     if (!userId) {
       notify('Vui lòng chọn bạn đọc trước khi đặt sách.', true);
@@ -1566,7 +1809,7 @@ const app = {
     }
 
     const book = state.books.find(b => b.id === bookId);
-    const reader = state.members.find(m => m.id === userId);
+    const reader = this.getActiveReaderInfo();
     const idempotencyKey = newTokenId('idem');
 
     clearTimeout(state.tracker.pollTimer);
@@ -1594,7 +1837,7 @@ const app = {
     try {
       const res = await fetch(`${API_BASE}/reservations`, {
         method: 'POST',
-        headers: requestHeaders({
+        headers: activeAuthHeaders({
           'Content-Type': 'application/json',
           'Idempotency-Key': idempotencyKey
         }),
@@ -1656,6 +1899,12 @@ const app = {
   },
 
   async reserveBurst(bookId, count = 3, bookTitle = '') {
+    if (this.isGuest()) {
+      notify('Vui lòng <strong>đăng nhập Bạn đọc</strong> hoặc <strong>Thủ thư</strong> trước khi đặt sách.');
+      setTimeout(() => this.goToLogin('catalog', { mode: 'reader' }), 550);
+      return null;
+    }
+
     const userId = this.getActiveReaderId();
     if (!userId) {
       notify('Vui lòng chọn bạn đọc trước khi gửi yêu cầu.', true);
@@ -1663,13 +1912,13 @@ const app = {
     }
 
     const book = state.books.find(b => b.id === bookId);
-    const reader = state.members.find(m => m.id === userId);
+    const reader = this.getActiveReaderInfo();
 
     try {
       const jobs = Array.from({ length: count }, async () => {
         const res = await fetch(`${API_BASE}/reservations`, {
           method: 'POST',
-          headers: requestHeaders({
+          headers: activeAuthHeaders({
             'Content-Type': 'application/json',
             'Idempotency-Key': newTokenId('burst')
           }),
@@ -1760,17 +2009,17 @@ const app = {
 
   async ensureLookupRecentChips() {
     this.renderLookupRecentChips();
-    if (state.recentOrders.length > 0) return;
+    if (state.recentOrders.length > 0 || this.isGuest()) return;
     try {
       if (this.isStaff()) {
         const res = await fetch(`${API_BASE}/reservations?page=1&pageSize=5`, { headers: authHeaders() });
         if (!res.ok) return;
         const items = await res.json().catch(() => []);
         this.mergeRecentOrders(items);
-      } else {
-        const userId = this.getActiveReaderId();
+      } else if (this.isReader()) {
+        const userId = state.readerUser?.id;
         if (!userId) return;
-        const res = await fetch(`${API_BASE}/users/${userId}/reservations`, { headers: requestHeaders() });
+        const res = await fetch(`${API_BASE}/users/${userId}/reservations`, { headers: readerAuthHeaders() });
         if (!res.ok) return;
         const items = await res.json().catch(() => []);
         this.mergeRecentOrders(items);
@@ -1794,13 +2043,40 @@ const app = {
     `).join('');
   },
 
+  renderGuestLoansEmptyState(box) {
+    box.innerHTML = `
+      <div class="guest-loans-lock">
+        <div class="guest-loans-lock-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <div class="guest-loans-lock-title">Dữ liệu mượn sách được bảo vệ riêng tư</div>
+        <p class="guest-loans-lock-desc">Đăng nhập tài khoản Bạn đọc để xem danh sách sách đã đặt, đang mượn và hạn trả của riêng bạn.</p>
+        <div class="guest-loans-lock-actions">
+          <a href="/login?mode=reader&amp;next=catalog" class="btn btn-primary btn-sm">Đăng nhập Bạn đọc</a>
+          <a href="/login?mode=register&amp;next=catalog" class="btn btn-outline btn-sm">Đăng ký thẻ</a>
+        </div>
+      </div>
+    `;
+  },
+
   async loadUserLoans() {
-    const userId = this.getActiveReaderId();
     const box = document.getElementById('userLoanList');
     if (!box) return false;
+
+    if (this.isGuest()) {
+      state.userLoans = [];
+      this.renderGuestLoansEmptyState(box);
+      setText('userLoanCountBadge', '0');
+      setText('readerSelfLoanCount', '0');
+      setText('catalogReaderLoanCount', '0');
+      return false;
+    }
+
+    const userId = this.getActiveReaderId();
     if (!userId) {
       box.innerHTML = '<div class="empty-box">Chưa chọn thẻ bạn đọc.</div>';
       setText('userLoanCountBadge', '0');
+      setText('readerSelfLoanCount', '0');
       setText('catalogReaderLoanCount', '0');
       return false;
     }
@@ -1811,9 +2087,15 @@ const app = {
       else if (state.userLoanMode !== 'all') params.set('status', state.userLoanMode);
 
       const qs = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`${API_BASE}/users/${userId}/reservations${qs}`, { headers: requestHeaders() });
+      const res = await fetch(`${API_BASE}/users/${userId}/reservations${qs}`, { headers: activeAuthHeaders() });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        if (res.status === 401 && this.isReader()) {
+          this.clearReaderSession();
+          this.renderGuestLoansEmptyState(box);
+          notify('Phiên Bạn đọc đã hết hạn, vui lòng đăng nhập lại.', true);
+          return false;
+        }
         throw new Error(extractErrorMessage(err, 'Không tải được danh sách phiếu của bạn đọc.'));
       }
       const items = await res.json();
@@ -1822,6 +2104,7 @@ const app = {
 
       setText('userLoanCountBadge', `${items.length}`);
       if (state.userLoanMode === 'all') {
+        setText('readerSelfLoanCount', `${items.length}`);
         setText('catalogReaderLoanCount', `${items.length}`);
       }
 
@@ -2089,7 +2372,7 @@ const app = {
     try {
       const res = await fetch(`${API_BASE}/reservations/${id}/cancel`, {
         method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        headers: activeAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ reason: 'Hủy phiếu từ giao diện Web.' })
       });
       const data = await res.json().catch(() => ({}));
@@ -2879,6 +3162,13 @@ const app = {
         { label: '+ Thêm đầu sách mới', sub: 'Thủ thư', run: () => this.openSheet('bookSheet') },
         { label: '+ Đăng ký bạn đọc mới', sub: 'Thủ thư', run: () => this.openSheet('memberSheet') }
       ] : []),
+      ...(this.isGuest() ? [
+        { label: 'Đăng nhập Bạn đọc', sub: 'Cổng Bạn đọc', run: () => this.goToLogin('catalog', { mode: 'reader' }) },
+        { label: 'Đăng ký thẻ Bạn đọc mới', sub: 'Cổng Bạn đọc', run: () => this.goToLogin('catalog', { mode: 'register' }) }
+      ] : []),
+      ...(this.isReader() ? [
+        { label: `Đăng xuất Bạn đọc (${state.readerUser?.fullName || ''})`, sub: 'Xác thực', run: () => this.handleReaderLogout() }
+      ] : []),
       { label: state.staffToken ? 'Đăng xuất thủ thư' : 'Đăng nhập thủ thư', sub: 'Xác thực', run: () => this.handleStaffClick() },
       { label: 'Chuyển chế độ Sáng / Tối', sub: 'Giao diện', run: () => this.toggleTheme() }
     ];
@@ -3029,6 +3319,12 @@ const app = {
         setTimeout(() => document.getElementById('readerSelect')?.focus(), 230);
       }
     });
+    document.getElementById('sidebarReaderSelfBox')?.addEventListener('click', (ev) => {
+      if (ev.target instanceof Element && ev.target.closest('[data-action="reader-logout"]')) return;
+      if (state.sidebarCollapsed) {
+        this.toggleSidebar();
+      }
+    });
     document.getElementById('mobileMenuBtn')?.addEventListener('click', () => {
       document.getElementById('appShell')?.classList.toggle('mobile-nav-open');
     });
@@ -3150,6 +3446,7 @@ const app = {
         else if (act === 'open-book-sheet') this.openSheet('bookSheet');
         else if (act === 'open-member-sheet') this.openSheet('memberSheet');
         else if (act === 'focus-reader-loans') this.focusReaderLoans();
+        else if (act === 'reader-logout') this.handleReaderLogout();
         else if (act === 'toggle-tracker') this.toggleTracker();
         else if (act === 'toggle-overdue-panel') this.toggleOverduePanel();
         else if (act === 'refresh-overdue') this.runWithButtonLock(actionEl, () => this.loadOverdueAlerts());
@@ -3344,7 +3641,7 @@ const app = {
     const books = state.allBooks && state.allBooks.length ? state.allBooks : state.books;
     const selectedBook = books.find(b => b.id === state.vlCurlBookId) || books[0];
     const bookId = selectedBook ? selectedBook.id : 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-    const userId = this.getActiveReaderId() || '11111111-1111-1111-1111-111111111111';
+    const userId = this.getActiveReaderId() || '<USER_ID_CUA_BAN>';
     const origin = window.location.origin || 'http://localhost:8088';
     return [
       `curl -X POST ${origin}/api/reservations \\`,
@@ -3436,16 +3733,16 @@ const app = {
       ],
       auth: [
         {
-          title: 'Xác thực Thủ thư & Thu hồi phiên (Revocation)',
-          routes: ['POST /auth/login', 'GET  /auth/me', 'POST /auth/logout'],
-          support: 'Bearer Token HMAC-SHA256 kèm mã jti · Thu hồi ngay lập tức khi đăng xuất · Rate Limit 15/phút',
-          params: 'username, password, Authorization: Bearer <token>'
+          title: 'Xác thực Bạn đọc & Bảo mật riêng tư (Zero PII)',
+          routes: ['POST /auth/reader/register', 'POST /auth/reader/login', 'GET  /auth/reader/me', 'POST /auth/reader/logout'],
+          support: 'Mật khẩu băm PBKDF2-SHA256 · Bearer Token HMAC-SHA256 riêng tư · Khóa GET /users chỉ cho Thủ thư',
+          params: 'fullName, email, phoneNumber, password, Authorization: Bearer <readerToken>'
         },
         {
-          title: 'Phân tách Cổng Bạn đọc & Khu Quản trị',
-          routes: ['5 API Đề tài 20 (Công khai)', '14 API Quản trị (Cưỡng chế 401)'],
-          support: 'Ghi nhận AuditLog mọi lần đăng nhập/đăng xuất và thao tác quầy thủ thư',
-          params: 'StaffAuthOptions, RequireLibrarianEndpointFilter'
+          title: 'Xác thực Thủ thư & Thu hồi phiên (Revocation)',
+          routes: ['POST /auth/login', 'GET  /auth/me', 'POST /auth/logout', 'GET  /users (Thủ thư)'],
+          support: 'Bearer Token HMAC-SHA256 kèm mã jti · Thu hồi ngay lập tức khi đăng xuất · Rate Limit 15/phút',
+          params: 'username, password, RequireLibrarianEndpointFilter'
         }
       ],
       observability: [
@@ -3506,13 +3803,26 @@ const app = {
       const sessionState = await this.validateStoredSession();
       if (sessionState === 'expired') {
         if (requestedView && ADMIN_VIEWS.has(requestedView)) {
-          this.goToLogin(requestedView, { expired: true });
+          this.goToLogin(requestedView, { expired: true, mode: 'staff' });
           return;
         }
         notify('Phiên đăng nhập thủ thư đã hết hạn, vui lòng đăng nhập lại khi thao tác quản trị.');
       }
 
-      await Promise.all([this.loadMembers(), this.loadTelemetry()]);
+      if (!this.isStaff()) {
+        const readerState = await this.validateReaderSession();
+        if (readerState === 'expired') {
+          notify('Phiên đăng nhập Bạn đọc đã hết hạn, vui lòng đăng nhập lại để đặt mượn sách.');
+        }
+      }
+
+      const initTasks = [this.loadTelemetry()];
+      if (this.isStaff()) {
+        initTasks.push(this.loadMembers());
+      }
+      await Promise.all(initTasks);
+      this.syncAuthUi();
+      this.renderVlCurlShowcase();
 
       if (requestedView) {
         this.switchView(requestedView);

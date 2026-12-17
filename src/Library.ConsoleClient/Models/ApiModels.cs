@@ -78,6 +78,28 @@ public sealed record StaffLogoutResponse(
     DateTime? RevokedAtUtc,
     string? Username);
 
+public sealed record ReaderLoginRequest(
+    string Email,
+    string Password);
+
+public sealed record ReaderRegisterRequest(
+    string FullName,
+    string Email,
+    string? PhoneNumber,
+    string Password);
+
+public sealed record ReaderLoginResponse(
+    string Token,
+    string? TokenType,
+    DateTime? ExpiresAtUtc,
+    string? Role,
+    UserDto? User);
+
+public sealed record ReaderLogoutResponse(
+    string? Message,
+    DateTime? RevokedAtUtc,
+    string? Email);
+
 public sealed record RenewReservationResponseDto(
     Guid Id,
     string Status,

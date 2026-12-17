@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Đăng nhập Thủ thư — Thư viện Phân tán (.NET 10)</title>
+  <title>Đăng nhập — Thư viện Phân tán (.NET 10)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e40af'/%3E%3Cpath d='M7 9h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H7zM25 9h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,7 +26,7 @@
         </div>
       </div>
       <div class="preloader-title">Thư viện Phân tán</div>
-      <div class="preloader-sub">Đang kiểm tra phiên Thủ thư...</div>
+      <div class="preloader-sub" id="loginPreloaderSub">Đang kiểm tra phiên đăng nhập...</div>
       <div class="preloader-track"><div class="preloader-fill"></div></div>
     </div>
   </div>
@@ -55,27 +55,145 @@
 
   <main class="login-shell">
     <section class="login-card" aria-labelledby="loginHeading">
-      <div class="login-emblem" aria-hidden="true">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          <rect x="9" y="11" width="6" height="5" rx="1.2"/>
-          <path d="M10.2 11V9.5a1.8 1.8 0 0 1 3.6 0V11"/>
+      <div class="login-mode-tabs" id="loginModeTabs" role="tablist" aria-label="Chọn chế độ đăng nhập">
+        <button type="button" class="login-mode-tab is-active" id="tabModeReader" data-login-mode="reader" role="tab" aria-selected="true" aria-controls="readerLoginForm">Bạn đọc</button>
+        <button type="button" class="login-mode-tab" id="tabModeRegister" data-login-mode="register" role="tab" aria-selected="false" aria-controls="readerRegisterForm">Đăng ký thẻ</button>
+        <button type="button" class="login-mode-tab" id="tabModeStaff" data-login-mode="staff" role="tab" aria-selected="false" aria-controls="loginForm">Thủ thư</button>
+      </div>
+
+      <div class="login-emblem" id="loginEmblem" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+          <circle cx="12" cy="7" r="4"/>
         </svg>
       </div>
 
       <span class="vl-eyebrow-pill login-target-badge">
         <span class="vl-dot-live"></span>
-        <span id="loginTargetBadge">KHU QUẢN TRỊ THỦ THƯ · HMAC-SHA256</span>
+        <span id="loginTargetBadge">CỔNG BẠN ĐỌC · XÁC THỰC RIÊNG TƯ</span>
       </span>
 
-      <h1 class="login-title" id="loginHeading">Đăng nhập Thủ thư</h1>
-      <p class="login-subtitle">
-        Xác thực tài khoản quản trị (Bearer Token HMAC-SHA256) để truy cập màn hình giám sát hệ thống phân tán, quản lý kho sách, giao/nhận trả sách và phát lại DLQ.
+      <h1 class="login-title" id="loginHeading">Đăng nhập Bạn đọc</h1>
+      <p class="login-subtitle" id="loginSubtitle">
+        Đăng nhập bằng email thẻ bạn đọc để đặt mượn sách, theo dõi hạn giữ/hạn trả và xem phiếu mượn của riêng bạn.
       </p>
 
       <div class="login-alert" id="loginAlert" role="alert" hidden></div>
 
-      <form id="loginForm" class="login-form">
+      <!-- 1. Form đăng nhập Bạn đọc -->
+      <form id="readerLoginForm" class="login-form" novalidate>
+        <div class="form-group">
+          <label for="readerEmail">Email thẻ bạn đọc</label>
+          <input
+            type="email"
+            id="readerEmail"
+            name="email"
+            class="text-input plain mono login-input"
+            autocomplete="email"
+            required
+            placeholder="an.nguyen@library.edu.vn">
+        </div>
+
+        <div class="form-group">
+          <label for="readerPassword">Mật khẩu</label>
+          <div class="password-field">
+            <input
+              type="password"
+              id="readerPassword"
+              name="password"
+              class="text-input plain mono login-input"
+              autocomplete="current-password"
+              required
+              placeholder="Nhập mật khẩu">
+            <button
+              type="button"
+              id="toggleReaderPasswordBtn"
+              class="password-toggle-btn"
+              data-toggle-password="readerPassword"
+              aria-label="Hiện mật khẩu"
+              aria-pressed="false"
+              title="Hiện hoặc ẩn mật khẩu">
+              Hiện
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="readerLoginSubmitBtn" class="btn btn-primary login-submit-btn">
+          Đăng nhập Bạn đọc
+        </button>
+      </form>
+
+      <!-- 2. Form đăng ký thẻ Bạn đọc mới -->
+      <form id="readerRegisterForm" class="login-form" hidden novalidate>
+        <div class="form-group">
+          <label for="regFullName">Họ và tên *</label>
+          <input
+            type="text"
+            id="regFullName"
+            name="fullName"
+            class="text-input plain login-input"
+            autocomplete="name"
+            required
+            placeholder="Ví dụ: Nguyễn Minh Tuấn">
+        </div>
+
+        <div class="form-group">
+          <label for="regEmail">Địa chỉ Email *</label>
+          <input
+            type="email"
+            id="regEmail"
+            name="email"
+            class="text-input plain mono login-input"
+            autocomplete="email"
+            required
+            placeholder="tuan.nguyen@library.edu.vn">
+        </div>
+
+        <div class="login-form-row">
+          <div class="form-group">
+            <label for="regPhone">Số điện thoại</label>
+            <input
+              type="tel"
+              id="regPhone"
+              name="phoneNumber"
+              class="text-input plain mono login-input"
+              autocomplete="tel"
+              placeholder="090... (tuỳ chọn)">
+          </div>
+
+          <div class="form-group">
+            <label for="regPassword">Mật khẩu * (&ge; 6 ký tự)</label>
+            <div class="password-field">
+              <input
+                type="password"
+                id="regPassword"
+                name="password"
+                class="text-input plain mono login-input"
+                autocomplete="new-password"
+                minlength="6"
+                required
+                placeholder="Tối thiểu 6 ký tự">
+              <button
+                type="button"
+                id="toggleRegPasswordBtn"
+                class="password-toggle-btn"
+                data-toggle-password="regPassword"
+                aria-label="Hiện mật khẩu"
+                aria-pressed="false"
+                title="Hiện hoặc ẩn mật khẩu">
+                Hiện
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" id="readerRegisterSubmitBtn" class="btn btn-primary login-submit-btn">
+          Đăng ký thẻ &amp; Vào Cổng Bạn đọc
+        </button>
+      </form>
+
+      <!-- 3. Form đăng nhập Thủ thư (giữ nguyên ID và hành vi) -->
+      <form id="loginForm" class="login-form" hidden>
         <div class="form-group">
           <label for="loginUsername">Tên đăng nhập</label>
           <input
@@ -84,7 +202,6 @@
             name="username"
             class="text-input plain mono login-input"
             autocomplete="username"
-            autofocus
             required
             placeholder="Nhập tài khoản thủ thư">
         </div>
@@ -104,6 +221,7 @@
               type="button"
               id="togglePasswordBtn"
               class="password-toggle-btn"
+              data-toggle-password="loginPassword"
               aria-label="Hiện mật khẩu"
               aria-pressed="false"
               title="Hiện hoặc ẩn mật khẩu">
@@ -117,12 +235,12 @@
         </button>
       </form>
 
-      <div class="login-hint-box">
-        Tài khoản mặc định: <code class="mono">thuthu</code> / <code class="mono">123456</code> — cấu hình qua <code class="mono">StaffAuth</code>
+      <div class="login-hint-box" id="loginHintBox">
+        Tài khoản mẫu Bạn đọc: <code class="mono">an.nguyen@library.edu.vn</code> / <code class="mono">123456</code>
       </div>
 
       <div class="login-back-row">
-        <a href="/" class="btn btn-outline login-back-btn">← Quay lại Cổng Bạn đọc</a>
+        <a href="/" class="btn btn-outline login-back-btn">&larr; Quay lại Cổng Bạn đọc</a>
       </div>
     </section>
   </main>

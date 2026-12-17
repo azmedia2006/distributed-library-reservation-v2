@@ -4422,3 +4422,315 @@ textarea.text-input {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Role-Aware Reader Auth, Zero-PII Guest Lock & Unified /login Mode Switcher
+   ========================================================================== */
+
+.app-shell:not(.is-staff) .staff-only-ui {
+  display: none !important;
+}
+
+.app-shell:not(.is-reader) .reader-only-ui {
+  display: none !important;
+}
+
+.app-shell.is-staff .guest-only-ui,
+.app-shell.is-reader .guest-only-ui {
+  display: none !important;
+}
+
+.app-shell:not(.is-staff):not(.is-reader) .guest-hide {
+  display: none !important;
+}
+
+/* Unified /login Segmented Pill Switcher */
+.login-card {
+  max-width: 480px;
+}
+
+.login-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+[data-theme="dark"] .login-mode-tabs {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: var(--border-strong);
+}
+
+.login-mode-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.login-mode-tab:hover {
+  color: var(--text-primary);
+}
+
+.login-mode-tab.is-active {
+  background: var(--obsidian, #0f1222);
+  color: #ffffff;
+  box-shadow: 0 6px 14px -6px rgba(15, 18, 34, 0.45);
+}
+
+[data-theme="dark"] .login-mode-tab.is-active {
+  background: #f8fafc;
+  color: #0f1222;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55);
+}
+
+.login-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .login-form-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+/* Sidebar Footer: Guest Pill & Reader Self-Identity Box */
+.sidebar-guest-pill {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sidebar-guest-pill:hover {
+  border-color: var(--accent-border);
+  background: var(--bg-sidebar-active);
+  box-shadow: var(--shadow-sm);
+}
+
+.reader-avatar-guest {
+  background: var(--obsidian, #0f1222);
+  color: #ffffff;
+  box-shadow: 0 4px 10px -4px rgba(15, 18, 34, 0.35);
+}
+
+[data-theme="dark"] .reader-avatar-guest {
+  background: #f8fafc;
+  color: #0f1222;
+}
+
+.sidebar-guest-text,
+.sidebar-self-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.sidebar-guest-title,
+.sidebar-self-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-guest-sub,
+.sidebar-self-email {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-logout-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.sidebar-logout-btn:hover {
+  background: var(--rose-soft);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--rose-text);
+}
+
+.app-shell.sidebar-collapsed .sidebar-guest-text,
+.app-shell.sidebar-collapsed .sidebar-self-info,
+.app-shell.sidebar-collapsed .sidebar-logout-btn {
+  display: none;
+}
+
+/* Topbar Reader Status Pill */
+.reader-top-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 35px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  background: var(--emerald-soft);
+  color: var(--emerald-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.reader-top-pill:hover {
+  background: var(--rose-soft);
+  border-color: rgba(239, 68, 68, 0.32);
+  color: var(--rose-text);
+  transform: translateY(-1px);
+}
+
+.reader-top-pill span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 720px) {
+  .reader-top-pill {
+    max-width: 140px;
+    padding: 0 10px;
+  }
+}
+
+/* Reader Toolbar 3-Role Modes */
+.reader-toolbar-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.reader-toolbar-guest {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 247, 253, 0.85) 100%);
+  border-radius: 14px;
+}
+
+[data-theme="dark"] .reader-toolbar-guest {
+  background: transparent;
+}
+
+.reader-guest-badge-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.reader-guest-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.reader-guest-kicker {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.reader-guest-sep {
+  color: var(--text-muted);
+}
+
+.reader-self-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.reader-self-name-inline {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* Guest Locked Empty State in #userLoanList */
+.guest-loans-lock {
+  padding: 28px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.guest-loans-lock-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+}
+
+.guest-loans-lock-title {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.guest-loans-lock-desc {
+  margin: 0;
+  max-width: 300px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.guest-loans-lock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}

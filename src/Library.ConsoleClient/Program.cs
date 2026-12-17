@@ -28,16 +28,20 @@ using var httpClient = new HttpClient
 
 string? staffToken = null;
 string? staffUser = null;
+string? readerToken = null;
+Guid? activeUserId = null;
+string? activeUserName = null;
+string? activeUserEmail = null;
 
 PrintBanner(baseUri.ToString());
 
 while (true)
 {
     Console.WriteLine();
-    PrintMenuHeader(staffToken, staffUser);
+    PrintMenuHeader(staffToken, staffUser, activeUserId, activeUserName, activeUserEmail);
     Console.WriteLine("  1. Tra cứu danh sách sách & lọc theo từ khóa / còn bản     (GET /books)");
     Console.WriteLine("  2. Xem chi tiết sách & thống kê giữ/mượn                   (GET /books/{id})");
-    Console.WriteLine("  3. Danh sách độc giả / Đăng ký thẻ mới [Thủ thư]           (GET, POST /users)");
+    Console.WriteLine("  3. Xem danh sách bạn đọc / Đăng ký thẻ mới [Thủ thư]       (GET, POST /users)");
     Console.WriteLine("  4. Gửi yêu cầu đặt mượn bất đồng bộ + Idempotency-Key      (POST /reservations)");
     Console.WriteLine("  5. Tra cứu phiếu, Hạn giữ/trả, Trace ID & Audit Trail      (GET /reservations/{id})");
     Console.WriteLine("  6. Tra cứu sách đang đặt/mượn hoặc lịch sử bạn đọc         (GET /users/{id}/reservations)");
@@ -50,8 +54,9 @@ while (true)
     Console.WriteLine(" 13. Kiểm thử chống gửi trùng (Idempotency-Key, gửi 2 lần)   (POST /reservations)");
     Console.WriteLine(" 14. Gia hạn phiếu đang mượn (+7 ngày) [Thủ thư]             (POST /reservations/{id}/renew)");
     Console.WriteLine(" 15. Báo cáo phiếu quá hạn & sắp hết hạn giữ [Thủ thư]       (GET /reservations/overdue)");
+    Console.WriteLine(" 16. Đăng nhập Bạn đọc (email/mật khẩu) & Đăng xuất          (POST /auth/reader/login, /register, /logout)");
     Console.WriteLine("  0. Thoát");
-    Console.Write("Chọn thao tác [0-15]: ");
+    Console.Write("Chọn thao tác [0-16]: ");
 
     var rawChoice = Console.ReadLine();
     if (rawChoice is null)
@@ -82,8 +87,9 @@ while (true)
             case "13": await RunIdempotencyReplayDemoAsync(); break;
             case "14": await RenewReservationAsync(); break;
             case "15": await ShowOverdueReportAsync(); break;
+            case "16": await ManageReaderAuthAsync(); break;
             default:
-                Console.WriteLine("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 15.");
+                Console.WriteLine("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 16.");
                 break;
         }
     }
@@ -113,12 +119,42 @@ string NewCorrelationId() => $"cli-{Guid.NewGuid():N}"[..16];
 
 string NewIdempotencyKey(string prefix = "cli-idem") => $"{prefix}-{Guid.NewGuid():N}"[..24];
 
+bool TryPromptUserId(out Guid userId)
+{
+    userId = Guid.Empty;
+    var defaultId = activeUserId ?? Guid.Parse("11111111-1111-1111-1111-111111111111");
+    var prompt = activeUserId.HasValue
+        ? $"Nhập User ID (GUID, Enter = bạn đọc đang đăng nhập {activeUserName ?? "Bạn đọc"} [{activeUserId.Value.ToString()[..8]}...]): "
+        : "Nhập User ID (GUID, Enter = 11111111-...): ";
+
+    var userInput = ReadPrompt(prompt);
+    if (userInput is null)
+    {
+        return false;
+    }
+
+    if (string.IsNullOrWhiteSpace(userInput))
+    {
+        userId = defaultId;
+        return true;
+    }
+
+    if (!Guid.TryParse(userInput, out userId))
+    {
+        Console.WriteLine("User ID không hợp lệ!");
+        return false;
+    }
+
+    return true;
+}
+
 HttpRequestMessage CreateRequest(
     HttpMethod method,
     string path,
     object? jsonBody = null,
     bool includeAuth = false,
-    string? idempotencyKey = null)
+    string? idempotencyKey = null,
+    string? bearerToken = null)
 {
     var req = new HttpRequestMessage(method, path);
     req.Headers.TryAddWithoutValidation("X-Correlation-ID", NewCorrelationId());
@@ -128,9 +164,15 @@ HttpRequestMessage CreateRequest(
         req.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
     }
 
-    if (includeAuth && !string.IsNullOrEmpty(staffToken))
+    var tokenToUse = !string.IsNullOrEmpty(bearerToken)
+        ? bearerToken
+        : includeAuth
+            ? staffToken
+            : null;
+
+    if (!string.IsNullOrEmpty(tokenToUse))
     {
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", staffToken);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenToUse);
     }
 
     if (jsonBody is not null)
@@ -170,13 +212,23 @@ async Task<string> ReadErrorMessageAsync(HttpResponseMessage response, string fa
     return raw.Length <= 300 ? raw : $"{raw[..297]}...";
 }
 
-async Task<bool> HandleRateLimitOrUnauthorizedAsync(HttpResponseMessage response)
+async Task<bool> HandleRateLimitOrUnauthorizedAsync(HttpResponseMessage response, bool allowReaderHint = false)
 {
     if (response.StatusCode == HttpStatusCode.Unauthorized)
     {
-        var msg = await ReadErrorMessageAsync(response, "Chức năng quản trị yêu cầu đăng nhập Thủ thư.");
+        var fallback = allowReaderHint
+            ? "Thao tác này yêu cầu đăng nhập Thủ thư hoặc Bạn đọc."
+            : "Chức năng quản trị yêu cầu đăng nhập Thủ thư.";
+        var msg = await ReadErrorMessageAsync(response, fallback);
         WriteError($"[401 UNAUTHORIZED] {msg}");
-        Console.WriteLine("Gợi ý: Chức năng quản trị yêu cầu đăng nhập Thủ thư — chọn Mục 10 (mặc định: thuthu / 123456).");
+        if (allowReaderHint)
+        {
+            Console.WriteLine("Gợi ý: Chọn Mục 10 để đăng nhập Thủ thư (mặc định: thuthu / 123456) hoặc Mục 16 để đăng nhập Bạn đọc bằng email/mật khẩu.");
+        }
+        else
+        {
+            Console.WriteLine("Gợi ý: Chức năng quản trị yêu cầu đăng nhập Thủ thư — chọn Mục 10 (mặc định: thuthu / 123456).");
+        }
         return true;
     }
 
@@ -197,7 +249,9 @@ async Task<bool> HandleRateLimitOrUnauthorizedAsync(HttpResponseMessage response
 async Task ListBooksAsync()
 {
     var search = ReadPrompt("Từ khóa tìm kiếm (Enter để bỏ qua): ");
+    if (search is null) return;
     var onlyAvailInput = ReadPrompt("Chỉ hiện sách còn bản khả dụng? [y/N]: ");
+    if (onlyAvailInput is null) return;
     var onlyAvail = string.Equals(onlyAvailInput, "y", StringComparison.OrdinalIgnoreCase);
 
     List<string> qs = [];
@@ -235,6 +289,7 @@ async Task ListBooksAsync()
 async Task GetBookDetailAsync()
 {
     var rawId = ReadPrompt("Nhập Book ID (GUID): ");
+    if (rawId is null) return;
     if (!Guid.TryParse(rawId, out var id))
     {
         Console.WriteLine("GUID không hợp lệ!");
@@ -265,8 +320,20 @@ async Task GetBookDetailAsync()
 
 async Task ManageUsersAsync()
 {
-    using var listReq = CreateRequest(HttpMethod.Get, "/users");
+    using var listReq = CreateRequest(HttpMethod.Get, "/users", includeAuth: true);
     using var listRes = await httpClient.SendAsync(listReq);
+    if (listRes.StatusCode == HttpStatusCode.Unauthorized)
+    {
+        var msg = await ReadErrorMessageAsync(listRes, "Danh sách bạn đọc yêu cầu quyền Thủ thư.");
+        WriteError($"[401 UNAUTHORIZED] {msg}");
+        Console.WriteLine("Gợi ý:");
+        Console.WriteLine("  - Chọn Mục 10 để đăng nhập Thủ thư (mặc định: thuthu / 123456) nếu bạn cần xem danh sách toàn bộ bạn đọc.");
+        Console.WriteLine("  - Hoặc chọn Mục 16 để đăng nhập Bạn đọc bằng email/mật khẩu của chính bạn.");
+        return;
+    }
+
+    if (await HandleRateLimitOrUnauthorizedAsync(listRes)) return;
+
     if (!listRes.IsSuccessStatusCode)
     {
         WriteError(await ReadErrorMessageAsync(listRes, "Không lấy được danh sách bạn đọc"));
@@ -286,11 +353,14 @@ async Task ManageUsersAsync()
         }).ToList());
 
     var confirm = ReadPrompt("\nBạn có muốn đăng ký thêm độc giả mới không? [y/N]: ");
-    if (!string.Equals(confirm, "y", StringComparison.OrdinalIgnoreCase)) return;
+    if (confirm is null || !string.Equals(confirm, "y", StringComparison.OrdinalIgnoreCase)) return;
 
-    var name = ReadPrompt("Họ và tên: ") ?? string.Empty;
-    var email = ReadPrompt("Email: ") ?? string.Empty;
-    var phone = ReadPrompt("Số điện thoại: ") ?? string.Empty;
+    var name = ReadPrompt("Họ và tên: ");
+    if (name is null) return;
+    var email = ReadPrompt("Email: ");
+    if (email is null) return;
+    var phone = ReadPrompt("Số điện thoại: ");
+    if (phone is null) return;
 
     using var createReq = CreateRequest(
         HttpMethod.Post,
@@ -314,19 +384,10 @@ async Task ManageUsersAsync()
 
 async Task CreateReservationAsync()
 {
-    var userInput = ReadPrompt("Nhập User ID (GUID, Enter = 11111111-...): ");
-    Guid userId;
-    if (string.IsNullOrWhiteSpace(userInput))
-    {
-        userId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    }
-    else if (!Guid.TryParse(userInput, out userId))
-    {
-        Console.WriteLine("User ID không hợp lệ!");
-        return;
-    }
+    if (!TryPromptUserId(out var userId)) return;
 
     var bookInput = ReadPrompt("Nhập Book ID (GUID): ");
+    if (bookInput is null) return;
     if (!Guid.TryParse(bookInput, out var bookId))
     {
         Console.WriteLine("Book ID không hợp lệ!");
@@ -334,16 +395,18 @@ async Task CreateReservationAsync()
     }
 
     var customKey = ReadPrompt("Nhập Idempotency-Key tùy chọn (Enter để tự sinh): ");
+    if (customKey is null) return;
     var idemKey = string.IsNullOrWhiteSpace(customKey) ? NewIdempotencyKey() : customKey;
 
     using var req = CreateRequest(
         HttpMethod.Post,
         "/reservations",
         new { BookId = bookId, UserId = userId },
-        idempotencyKey: idemKey);
+        idempotencyKey: idemKey,
+        bearerToken: readerToken ?? staffToken);
     using var res = await httpClient.SendAsync(req);
 
-    if (await HandleRateLimitOrUnauthorizedAsync(res)) return;
+    if (await HandleRateLimitOrUnauthorizedAsync(res, allowReaderHint: true)) return;
 
     if (res.IsSuccessStatusCode)
     {
@@ -370,14 +433,16 @@ async Task CreateReservationAsync()
 async Task LookupReservationAsync()
 {
     var idInput = ReadPrompt("Nhập Reservation ID (GUID): ");
+    if (idInput is null) return;
     if (!Guid.TryParse(idInput, out var resId))
     {
         Console.WriteLine("GUID không hợp lệ!");
         return;
     }
 
-    using var req = CreateRequest(HttpMethod.Get, $"/reservations/{resId}");
+    using var req = CreateRequest(HttpMethod.Get, $"/reservations/{resId}", bearerToken: readerToken ?? staffToken);
     using var res = await httpClient.SendAsync(req);
+    if (await HandleRateLimitOrUnauthorizedAsync(res, allowReaderHint: true)) return;
     if (!res.IsSuccessStatusCode)
     {
         WriteError(await ReadErrorMessageAsync(res, $"Không tìm thấy đơn đặt mượn ({res.StatusCode})"));
@@ -417,24 +482,16 @@ async Task LookupReservationAsync()
 
 async Task ListUserReservationsAsync()
 {
-    var userInput = ReadPrompt("Nhập User ID (GUID, Enter = 11111111-...): ");
-    Guid userId;
-    if (string.IsNullOrWhiteSpace(userInput))
-    {
-        userId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    }
-    else if (!Guid.TryParse(userInput, out userId))
-    {
-        Console.WriteLine("User ID không hợp lệ!");
-        return;
-    }
+    if (!TryPromptUserId(out var userId)) return;
 
     var activeInput = ReadPrompt("Chỉ xem các sách ĐANG ĐẶT / ĐANG MƯỢN (activeOnly)? [y/N]: ");
+    if (activeInput is null) return;
     var activeOnly = string.Equals(activeInput, "y", StringComparison.OrdinalIgnoreCase);
 
     var url = activeOnly ? $"/users/{userId}/reservations?activeOnly=true" : $"/users/{userId}/reservations";
-    using var req = CreateRequest(HttpMethod.Get, url);
+    using var req = CreateRequest(HttpMethod.Get, url, bearerToken: readerToken ?? staffToken);
     using var res = await httpClient.SendAsync(req);
+    if (await HandleRateLimitOrUnauthorizedAsync(res, allowReaderHint: true)) return;
     if (!res.IsSuccessStatusCode)
     {
         WriteError(await ReadErrorMessageAsync(res, $"Không lấy được danh sách ({res.StatusCode})"));
@@ -474,6 +531,7 @@ async Task ListUserReservationsAsync()
 async Task UpdateOrCancelReservationAsync()
 {
     var idInput = ReadPrompt("Nhập Reservation ID (GUID): ");
+    if (idInput is null) return;
     if (!Guid.TryParse(idInput, out var resId))
     {
         Console.WriteLine("GUID không hợp lệ!");
@@ -485,8 +543,10 @@ async Task UpdateOrCancelReservationAsync()
     Console.WriteLine("  2. Returned (Nhận trả sách — hoàn tồn kho, yêu cầu Thủ thư)");
     Console.WriteLine("  3. Cancel   (Hủy đơn đang Pending/Reserved)");
     var op = ReadPrompt("Chọn [1-3]: ");
+    if (op is null) return;
 
     HttpRequestMessage req;
+    var allowReaderHint = false;
     if (op is "1" or "2")
     {
         var statusName = op == "1" ? "Borrowed" : "Returned";
@@ -498,11 +558,12 @@ async Task UpdateOrCancelReservationAsync()
     }
     else if (op == "3")
     {
+        allowReaderHint = true;
         req = CreateRequest(
             HttpMethod.Post,
             $"/reservations/{resId}/cancel",
             new { Reason = "Hủy từ Console Client." },
-            includeAuth: true);
+            bearerToken: staffToken ?? readerToken);
     }
     else
     {
@@ -513,7 +574,7 @@ async Task UpdateOrCancelReservationAsync()
     using (req)
     using (var res = await httpClient.SendAsync(req))
     {
-        if (await HandleRateLimitOrUnauthorizedAsync(res)) return;
+        if (await HandleRateLimitOrUnauthorizedAsync(res, allowReaderHint: allowReaderHint)) return;
 
         if (res.IsSuccessStatusCode)
         {
@@ -614,19 +675,10 @@ async Task CheckHealthAndStatsAsync()
 
 async Task RunBurstConcurrencyTestAsync()
 {
-    var uInput = ReadPrompt("Nhập User ID (GUID, Enter = 11111111-...): ");
-    Guid userId;
-    if (string.IsNullOrWhiteSpace(uInput))
-    {
-        userId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    }
-    else if (!Guid.TryParse(uInput, out userId))
-    {
-        Console.WriteLine("User ID không phải GUID hợp lệ!");
-        return;
-    }
+    if (!TryPromptUserId(out var userId)) return;
 
     var bInput = ReadPrompt("Nhập Book ID (GUID, Enter = sách 1 bản cccccccc-...): ");
+    if (bInput is null) return;
     Guid bookId;
     if (string.IsNullOrWhiteSpace(bInput))
     {
@@ -639,6 +691,7 @@ async Task RunBurstConcurrencyTestAsync()
     }
 
     var nInput = ReadPrompt("Số lượng yêu cầu bắn song song [mặc định 5, tối đa 20]: ");
+    if (nInput is null) return;
     var count = int.TryParse(nInput, out var parsedCount) && parsedCount > 0
         ? Math.Min(parsedCount, 20)
         : 5;
@@ -650,7 +703,8 @@ async Task RunBurstConcurrencyTestAsync()
             HttpMethod.Post,
             "/reservations",
             new { BookId = bookId, UserId = userId },
-            idempotencyKey: NewIdempotencyKey($"burst{i}"));
+            idempotencyKey: NewIdempotencyKey($"burst{i}"),
+            bearerToken: readerToken ?? staffToken);
         using var r = await httpClient.SendAsync(req);
         if (!r.IsSuccessStatusCode)
         {
@@ -686,7 +740,7 @@ async Task RunBurstConcurrencyTestAsync()
         var pendingCount = 0;
         foreach (var item in accepted)
         {
-            using var getReq = CreateRequest(HttpMethod.Get, $"/reservations/{item.Id}");
+            using var getReq = CreateRequest(HttpMethod.Get, $"/reservations/{item.Id}", bearerToken: readerToken ?? staffToken);
             using var getRes = await httpClient.SendAsync(getReq);
             if (!getRes.IsSuccessStatusCode) continue;
 
@@ -775,10 +829,12 @@ async Task ManageStaffAuthAsync()
     }
 
     var username = ReadPrompt("Tài khoản Thủ thư (Enter = thuthu): ");
+    if (username is null) return;
     if (string.IsNullOrWhiteSpace(username)) username = "thuthu";
 
     Console.Write("Mật khẩu Thủ thư: ");
     var password = ReadSecretInput();
+    if (password is null) return;
 
     using var req = CreateRequest(HttpMethod.Post, "/auth/login", new { Username = username, Password = password });
     using var res = await httpClient.SendAsync(req);
@@ -807,9 +863,194 @@ async Task ManageStaffAuthAsync()
     WriteSuccess($"[THÀNH CÔNG] Đã đăng nhập quyền {login.DisplayName ?? login.Role ?? "Librarian"} ({login.Username}).");
 }
 
+async Task ManageReaderAuthAsync()
+{
+    if (!string.IsNullOrEmpty(readerToken) || activeUserId.HasValue)
+    {
+        var identity = string.IsNullOrWhiteSpace(activeUserEmail)
+            ? $"{activeUserName ?? "Bạn đọc"} ({activeUserId})"
+            : $"{activeUserName ?? "Bạn đọc"} <{activeUserEmail}>";
+        var logout = ReadPrompt($"Đang đăng nhập Bạn đọc '{identity}'. Bạn muốn đăng xuất? [y/N]: ");
+        if (logout is null) return;
+        if (string.Equals(logout, "y", StringComparison.OrdinalIgnoreCase))
+        {
+            string? serverMessage = null;
+            if (!string.IsNullOrEmpty(readerToken))
+            {
+                try
+                {
+                    using var logoutReq = CreateRequest(HttpMethod.Post, "/auth/reader/logout", bearerToken: readerToken);
+                    using var logoutRes = await httpClient.SendAsync(logoutReq);
+                    if (logoutRes.IsSuccessStatusCode)
+                    {
+                        var logoutDto = await logoutRes.Content.ReadFromJsonAsync<ReaderLogoutResponse>(jsonOptions);
+                        serverMessage = logoutDto?.Message;
+                    }
+                }
+                catch (HttpRequestException)
+                {
+                    // Vẫn xóa phiên cục bộ nếu API tạm gián đoạn.
+                }
+                catch (TaskCanceledException)
+                {
+                    // Vẫn xóa phiên cục bộ nếu yêu cầu đăng xuất quá thời gian chờ.
+                }
+                catch (JsonException)
+                {
+                    // Bỏ qua nếu phản hồi đăng xuất không có thân JSON chuẩn.
+                }
+            }
+
+            readerToken = null;
+            activeUserId = null;
+            activeUserName = null;
+            activeUserEmail = null;
+            WriteSuccess(string.IsNullOrWhiteSpace(serverMessage)
+                ? "Đã đăng xuất phiên Bạn đọc."
+                : $"[THÀNH CÔNG] {serverMessage}");
+        }
+        return;
+    }
+
+    Console.WriteLine("Tài khoản Bạn đọc:");
+    Console.WriteLine("  1. Đăng nhập Bạn đọc (email/mật khẩu)         (POST /auth/reader/login)");
+    Console.WriteLine("  2. Đăng ký tài khoản Bạn đọc mới              (POST /auth/reader/register)");
+    var mode = ReadPrompt("Chọn [1-2, Enter = 1]: ");
+    if (mode is null) return;
+
+    if (string.IsNullOrWhiteSpace(mode) || mode == "1")
+    {
+        var email = ReadPrompt("Email Bạn đọc: ");
+        if (email is null) return;
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            WriteError("Email không được để trống.");
+            return;
+        }
+
+        Console.Write("Mật khẩu Bạn đọc: ");
+        var password = ReadSecretInput();
+        if (password is null) return;
+        if (string.IsNullOrEmpty(password))
+        {
+            WriteError("Mật khẩu không được để trống.");
+            return;
+        }
+
+        using var req = CreateRequest(
+            HttpMethod.Post,
+            "/auth/reader/login",
+            new ReaderLoginRequest(email, password));
+        using var res = await httpClient.SendAsync(req);
+
+        if (res.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            await HandleRateLimitOrUnauthorizedAsync(res);
+            return;
+        }
+
+        if (!res.IsSuccessStatusCode)
+        {
+            WriteError(await ReadErrorMessageAsync(res, "Đăng nhập Bạn đọc thất bại"));
+            return;
+        }
+
+        var login = await res.Content.ReadFromJsonAsync<ReaderLoginResponse>(jsonOptions);
+        if (login is null || string.IsNullOrWhiteSpace(login.Token) || login.User is null || login.User.Id == Guid.Empty)
+        {
+            WriteError("Phản hồi đăng nhập Bạn đọc không chứa Bearer Token hoặc thông tin tài khoản hợp lệ.");
+            return;
+        }
+
+        readerToken = login.Token;
+        activeUserId = login.User.Id;
+        activeUserName = login.User.FullName;
+        activeUserEmail = login.User.Email;
+        WriteSuccess($"[THÀNH CÔNG] Đã đăng nhập Bạn đọc '{activeUserName}' (ID: {activeUserId}).");
+        if (login.ExpiresAtUtc.HasValue)
+        {
+            Console.WriteLine($"  Hết hạn phiên: {FormatUtc(login.ExpiresAtUtc)}");
+        }
+    }
+    else if (mode == "2")
+    {
+        var fullName = ReadPrompt("Họ và tên: ");
+        if (fullName is null) return;
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            WriteError("Họ và tên không được để trống.");
+            return;
+        }
+
+        var email = ReadPrompt("Email: ");
+        if (email is null) return;
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            WriteError("Email không được để trống.");
+            return;
+        }
+
+        var phone = ReadPrompt("Số điện thoại (Enter để bỏ qua): ");
+        if (phone is null) return;
+
+        Console.Write("Mật khẩu: ");
+        var password = ReadSecretInput();
+        if (password is null) return;
+        if (string.IsNullOrEmpty(password))
+        {
+            WriteError("Mật khẩu không được để trống.");
+            return;
+        }
+
+        using var req = CreateRequest(
+            HttpMethod.Post,
+            "/auth/reader/register",
+            new ReaderRegisterRequest(
+                fullName,
+                email,
+                string.IsNullOrWhiteSpace(phone) ? null : phone,
+                password));
+        using var res = await httpClient.SendAsync(req);
+
+        if (res.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            await HandleRateLimitOrUnauthorizedAsync(res);
+            return;
+        }
+
+        if (!res.IsSuccessStatusCode)
+        {
+            WriteError(await ReadErrorMessageAsync(res, "Đăng ký tài khoản Bạn đọc thất bại"));
+            return;
+        }
+
+        var registered = await res.Content.ReadFromJsonAsync<ReaderLoginResponse>(jsonOptions);
+        if (registered is null || string.IsNullOrWhiteSpace(registered.Token) || registered.User is null || registered.User.Id == Guid.Empty)
+        {
+            WriteError("Phản hồi đăng ký Bạn đọc không chứa Bearer Token hoặc thông tin tài khoản hợp lệ.");
+            return;
+        }
+
+        readerToken = registered.Token;
+        activeUserId = registered.User.Id;
+        activeUserName = registered.User.FullName;
+        activeUserEmail = registered.User.Email;
+        WriteSuccess($"[THÀNH CÔNG] Đã đăng ký và đăng nhập Bạn đọc '{activeUserName}' (ID: {activeUserId}).");
+        if (registered.ExpiresAtUtc.HasValue)
+        {
+            Console.WriteLine($"  Hết hạn phiên: {FormatUtc(registered.ExpiresAtUtc)}");
+        }
+    }
+    else
+    {
+        Console.WriteLine("Lựa chọn không hợp lệ.");
+    }
+}
+
 async Task ReplayDeadLetterQueueAsync()
 {
     var countInput = ReadPrompt("Số lượng gói tin tối đa cần phát lại từ DLQ [mặc định 10, tối đa 100]: ");
+    if (countInput is null) return;
     var maxCount = int.TryParse(countInput, out var parsed) && parsed is > 0 and <= 100 ? parsed : 10;
 
     using var req = CreateRequest(
@@ -871,19 +1112,10 @@ async Task ShowMetricsAndOutboxAsync()
 
 async Task RunIdempotencyReplayDemoAsync()
 {
-    var uInput = ReadPrompt("Nhập User ID (GUID, Enter = 11111111-...): ");
-    Guid userId;
-    if (string.IsNullOrWhiteSpace(uInput))
-    {
-        userId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    }
-    else if (!Guid.TryParse(uInput, out userId))
-    {
-        Console.WriteLine("User ID không phải GUID hợp lệ!");
-        return;
-    }
+    if (!TryPromptUserId(out var userId)) return;
 
     var bInput = ReadPrompt("Nhập Book ID (GUID, Enter = aaaaaaaa-...): ");
+    if (bInput is null) return;
     Guid bookId;
     if (string.IsNullOrWhiteSpace(bInput))
     {
@@ -898,9 +1130,9 @@ async Task RunIdempotencyReplayDemoAsync()
     var sharedKey = NewIdempotencyKey("demo-idem");
     Console.WriteLine($"\nĐang gửi 2 yêu cầu POST /reservations giống hệt nhau với cùng Idempotency-Key = '{sharedKey}'...");
 
-    using var req1 = CreateRequest(HttpMethod.Post, "/reservations", new { BookId = bookId, UserId = userId }, idempotencyKey: sharedKey);
+    using var req1 = CreateRequest(HttpMethod.Post, "/reservations", new { BookId = bookId, UserId = userId }, idempotencyKey: sharedKey, bearerToken: readerToken ?? staffToken);
     using var res1 = await httpClient.SendAsync(req1);
-    if (await HandleRateLimitOrUnauthorizedAsync(res1)) return;
+    if (await HandleRateLimitOrUnauthorizedAsync(res1, allowReaderHint: true)) return;
     if (!res1.IsSuccessStatusCode)
     {
         WriteError(await ReadErrorMessageAsync(res1, "Request #1 thất bại"));
@@ -908,9 +1140,9 @@ async Task RunIdempotencyReplayDemoAsync()
     }
     var dto1 = await res1.Content.ReadFromJsonAsync<AcceptedReservationDto>(jsonOptions);
 
-    using var req2 = CreateRequest(HttpMethod.Post, "/reservations", new { BookId = bookId, UserId = userId }, idempotencyKey: sharedKey);
+    using var req2 = CreateRequest(HttpMethod.Post, "/reservations", new { BookId = bookId, UserId = userId }, idempotencyKey: sharedKey, bearerToken: readerToken ?? staffToken);
     using var res2 = await httpClient.SendAsync(req2);
-    if (await HandleRateLimitOrUnauthorizedAsync(res2)) return;
+    if (await HandleRateLimitOrUnauthorizedAsync(res2, allowReaderHint: true)) return;
     if (!res2.IsSuccessStatusCode)
     {
         WriteError(await ReadErrorMessageAsync(res2, "Request #2 thất bại"));
@@ -1073,13 +1305,19 @@ void PrintBanner(string apiUrl)
     Console.WriteLine($"└{new string('─', width)}┘");
 }
 
-void PrintMenuHeader(string? token, string? user)
+void PrintMenuHeader(string? token, string? user, Guid? readerId, string? readerName, string? readerEmail)
 {
-    var authStatus = string.IsNullOrEmpty(token)
+    var staffStatus = string.IsNullOrEmpty(token)
         ? "Chưa đăng nhập"
         : $"{user} (Đã xác thực Bearer)";
+    var readerStatus = readerId.HasValue
+        ? string.IsNullOrWhiteSpace(readerEmail)
+            ? $"{readerName ?? "Bạn đọc"} ({readerId.Value.ToString()[..8]}...)"
+            : $"{readerName ?? "Bạn đọc"} <{readerEmail}>"
+        : "Chưa đăng nhập";
     Console.WriteLine("┌────────────────────────────────────────────────────────────────────────────┐");
-    Console.WriteLine($"│ MENU CHỨC NĂNG  │  Thủ thư: {Truncate(authStatus, 45),-45} │");
+    Console.WriteLine($"│ MENU CHỨC NĂNG  │  Thủ thư: {Truncate(staffStatus, 46),-46} │");
+    Console.WriteLine($"│                 │  Bạn đọc: {Truncate(readerStatus, 46),-46} │");
     Console.WriteLine("└────────────────────────────────────────────────────────────────────────────┘");
 }
 
@@ -1163,11 +1401,11 @@ static string ResolveBaseUrl(string[] cliArgs)
         : "http://localhost:5005";
 }
 
-static string ReadSecretInput()
+static string? ReadSecretInput()
 {
     if (Console.IsInputRedirected)
     {
-        return Console.ReadLine() ?? string.Empty;
+        return Console.ReadLine();
     }
 
     var sb = new StringBuilder();
