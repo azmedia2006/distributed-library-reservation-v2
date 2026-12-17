@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Thư viện Phân tán — Đề tài 20 (.NET 10)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e40af'/%3E%3Cpath d='M7 9h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H7zM25 9h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
   <script>if(localStorage.getItem('lib_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');</script>
   <link rel="stylesheet" href="/css/styles.css">
 </head>
@@ -357,13 +360,161 @@
 
         <!-- 2. DANH MỤC SÁCH & ĐẶT MƯỢN (CỔNG BẠN ĐỌC) -->
         <section class="view-pane active" id="pane-catalog">
-          <div class="view-header">
-            <div>
-              <h1 class="view-title">Danh mục sách &amp; Đặt mượn</h1>
-              <p class="view-sub">Mỗi yêu cầu đặt mượn gắn <code>Idempotency-Key</code> và <code>X-Correlation-ID</code>, lưu Outbox và đẩy vào RabbitMQ xử lý bất đồng bộ.</p>
+          <!-- ViLao-inspired Editorial Hero Showcase -->
+          <div class="vl-hero" id="vlHero">
+            <div class="vl-hero-grid-bg" aria-hidden="true"></div>
+            <div class="vl-hero-glow" aria-hidden="true"></div>
+            <div class="vl-hero-left">
+              <div class="vl-eyebrow-pill">
+                <span class="vl-dot-live"></span>
+                <span>ĐỀ TÀI 20 · .NET 10 · RABBITMQ · SSE</span>
+              </div>
+              <h1 class="vl-hero-title">Thư viện Phân tán<br>cho mọi bạn đọc</h1>
+              <p class="vl-hero-desc">
+                Tra cứu kho sách và gửi yêu cầu đặt mượn bất đồng bộ qua <strong>Transactional Outbox</strong>, <strong>RabbitMQ</strong> và <strong>Atomic SQL</strong> — chống âm kho tuyệt đối, cập nhật tức thì qua SSE.
+              </p>
+              <div class="vl-hero-actions">
+                <button type="button" class="btn btn-primary vl-cta-main" data-action="scroll-catalog">Khám phá kho sách</button>
+                <button type="button" class="btn btn-outline vl-cta-sec" data-action="scroll-curl">Xem API &amp; cURL &rarr;</button>
+                <button type="button" class="btn btn-dark admin-only" data-action="open-book-sheet">+ Thêm đầu sách</button>
+              </div>
+              <button type="button" class="vl-hero-link" data-nav="lookup">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span>Tra cứu trực tiếp trạng thái phiếu theo mã GUID &rarr;</span>
+              </button>
             </div>
-            <div class="action-row">
-              <button class="btn btn-dark admin-only" data-action="open-book-sheet">+ Thêm đầu sách</button>
+
+            <div class="vl-hero-right" aria-label="Sơ đồ định tuyến đặt mượn phân tán">
+              <svg class="vl-hub-svg" viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kiến trúc định tuyến Library API, Outbox, RabbitMQ và Worker">
+                <defs>
+                  <radialGradient id="vlCoreGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.28"/>
+                    <stop offset="65%" stop-color="#60a5fa" stop-opacity="0.08"/>
+                    <stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/>
+                  </radialGradient>
+                  <linearGradient id="vlHubDark" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#191d36"/>
+                    <stop offset="100%" stop-color="#0d1020"/>
+                  </linearGradient>
+                  <linearGradient id="vlOrbBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#38bdf8"/>
+                    <stop offset="50%" stop-color="#2563eb"/>
+                    <stop offset="100%" stop-color="#4f46e5"/>
+                  </linearGradient>
+                </defs>
+
+                <!-- Ambient soft halo behind hub -->
+                <circle cx="290" cy="164" r="136" fill="url(#vlCoreGlow)"/>
+
+                <!-- Smooth curved paths: Left clients -> Central hub -->
+                <path class="vl-curve" d="M 136 52 C 192 52, 198 148, 240 154"/>
+                <path class="vl-curve vl-curve-active" d="M 136 118 C 188 118, 196 154, 240 160"/>
+                <path class="vl-curve" d="M 136 188 C 188 188, 196 168, 240 166"/>
+                <path class="vl-curve" d="M 136 254 C 192 254, 198 176, 240 172"/>
+
+                <!-- Smooth curved paths: Central hub -> Right infrastructure -->
+                <path class="vl-curve" d="M 358 154 C 402 148, 412 52, 462 52"/>
+                <path class="vl-curve vl-curve-emerald" d="M 358 160 C 406 154, 412 118, 462 118"/>
+                <path class="vl-curve" d="M 358 166 C 406 168, 412 188, 462 188"/>
+                <path class="vl-curve vl-curve-emerald" d="M 358 172 C 402 176, 412 254, 462 254"/>
+
+                <!-- Status indicators along curves -->
+                <g transform="translate(178, 128)">
+                  <circle r="8" fill="#dcfce7" stroke="#22c55e" stroke-width="1.2"/>
+                  <path d="M -3 0 L -1 2.2 L 3.4 -2.2" fill="none" stroke="#15803d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+                <g transform="translate(418, 134)">
+                  <circle r="8" fill="#dcfce7" stroke="#22c55e" stroke-width="1.2"/>
+                  <path d="M -3 0 L -1 2.2 L 3.4 -2.2" fill="none" stroke="#15803d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+                <g transform="translate(166, 212)">
+                  <rect x="-34" y="-10" width="68" height="20" rx="10" class="vl-micro-tag-bg"/>
+                  <text x="0" y="3.5" text-anchor="middle" class="vl-micro-tag-txt">RATE LIMIT</text>
+                </g>
+
+                <!-- Left Nodes (Clients & Channels) -->
+                <g class="vl-node" transform="translate(14, 34)">
+                  <rect width="122" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#2563eb"/>
+                  <text x="32" y="21.5" class="vl-node-label">WEB PORTAL</text>
+                </g>
+                <g class="vl-node" transform="translate(14, 100)">
+                  <rect width="122" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#0f172a"/>
+                  <text x="32" y="21.5" class="vl-node-label">CONSOLE CLI</text>
+                </g>
+                <g class="vl-node" transform="translate(14, 170)">
+                  <rect width="122" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#10b981"/>
+                  <text x="32" y="21.5" class="vl-node-label">SSE STREAM</text>
+                </g>
+                <g class="vl-node" transform="translate(14, 236)">
+                  <rect width="122" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#6366f1"/>
+                  <text x="32" y="21.5" class="vl-node-label">SWAGGER API</text>
+                </g>
+
+                <!-- Central Obsidian 4-Diamond Gateway Hub (ViLao signature motif) -->
+                <g transform="translate(299, 163)">
+                  <g transform="rotate(45)">
+                    <rect x="-56" y="-56" width="52" height="52" rx="10" fill="url(#vlHubDark)" stroke="rgba(255,255,255,0.08)"/>
+                    <rect x="4" y="-56" width="52" height="52" rx="10" fill="url(#vlHubDark)" stroke="rgba(255,255,255,0.08)"/>
+                    <rect x="-56" y="4" width="52" height="52" rx="10" fill="url(#vlHubDark)" stroke="rgba(255,255,255,0.08)"/>
+                    <rect x="4" y="4" width="52" height="52" rx="10" fill="url(#vlHubDark)" stroke="rgba(255,255,255,0.08)"/>
+                  </g>
+                  <!-- Labels on the 4 diamond wings -->
+                  <text x="0" y="-40" text-anchor="middle" class="vl-hub-txt">MINIMAL API</text>
+                  <text x="-44" y="3" text-anchor="middle" class="vl-hub-txt">OUTBOX</text>
+                  <text x="45" y="3" text-anchor="middle" class="vl-hub-txt">RABBITMQ</text>
+                  <text x="0" y="46" text-anchor="middle" class="vl-hub-txt">WORKER</text>
+                  <!-- Glowing core circle -->
+                  <circle cx="0" cy="0" r="22" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+                  <circle cx="0" cy="0" r="15" fill="url(#vlOrbBlue)"/>
+                  <path d="M -5 -4h3a2.5 2.5 0 0 1 2 2.5V5a1.5 1.5 0 0 0-1.5-1.5H-5zM5 -4H2a2.5 2.5 0 0 0-2 2.5V5a1.5 1.5 0 0 1 1.5-1.5H5z" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+
+                <!-- Right Nodes (Storage, Safety, Telemetry) -->
+                <g class="vl-node" transform="translate(462, 34)">
+                  <rect width="124" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#0ea5e9"/>
+                  <text x="32" y="21.5" class="vl-node-label">POSTGRESQL</text>
+                </g>
+                <g class="vl-node" transform="translate(462, 100)">
+                  <rect width="124" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#10b981"/>
+                  <text x="32" y="21.5" class="vl-node-label">ATOMIC SQL</text>
+                </g>
+                <g class="vl-node" transform="translate(462, 170)">
+                  <rect width="124" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#f59e0b"/>
+                  <text x="32" y="21.5" class="vl-node-label">RETRY &amp; DLQ</text>
+                </g>
+                <g class="vl-node" transform="translate(462, 236)">
+                  <rect width="124" height="36" rx="18" class="vl-node-pill"/>
+                  <circle cx="19" cy="18" r="5" fill="#ec4899"/>
+                  <text x="32" y="21.5" class="vl-node-label">PROMETHEUS</text>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Editorial KPI Strip (live stats) -->
+          <div class="vl-stats-strip num" id="vlStatsStrip">
+            <div class="vl-stat-cell">
+              <div class="vl-stat-num" id="vlStatCopies">—</div>
+              <div class="vl-stat-label">Bản sách khả dụng</div>
+            </div>
+            <div class="vl-stat-cell">
+              <div class="vl-stat-num" id="vlStatLatency">&lt;50ms</div>
+              <div class="vl-stat-label">Độ trễ API thực tế</div>
+            </div>
+            <div class="vl-stat-cell">
+              <div class="vl-stat-num">30</div>
+              <div class="vl-stat-label">REST &amp; SSE Endpoints</div>
+            </div>
+            <div class="vl-stat-cell">
+              <div class="vl-stat-num">57/57</div>
+              <div class="vl-stat-label">xUnit Tests đạt chuẩn</div>
             </div>
           </div>
 
@@ -451,7 +602,7 @@
             </div>
           </div>
 
-          <div class="library-grid">
+          <div class="library-grid" id="bookCatalogSurface">
             <div class="surface">
               <div class="surface-header">
                 <div>
@@ -502,6 +653,195 @@
               </div>
             </div>
           </div>
+
+          <!-- 4-Step Colored-Top-Accent Showcase (ViLao Editorial Style) -->
+          <section class="vl-section" aria-label="Quy trình xử lý đặt mượn 4 bước">
+            <div class="vl-sec-head">
+              <div class="vl-sec-eyebrow"><span class="vl-sq"></span>CƠ CHẾ XỬ LÝ PHÂN TÁN</div>
+              <h2 class="vl-sec-title">Chỉ 4 bước từ cú bấm đặt mượn đến giữ sách an toàn</h2>
+              <p class="vl-sec-sub">Tách rời yêu cầu HTTP và kiểm tra tồn kho giúp API phản hồi tức thì, chịu tải tranh chấp và không bao giờ âm kho.</p>
+            </div>
+
+            <div class="vl-step-grid">
+              <article class="vl-step-card vl-accent-blue">
+                <div class="vl-step-preview">
+                  <div class="vl-mini-field">
+                    <span class="vl-mini-label">Bạn đọc</span>
+                    <div class="vl-mini-input">Nguyễn Văn An</div>
+                  </div>
+                  <div class="vl-mini-field">
+                    <span class="vl-mini-label">Đầu sách</span>
+                    <div class="vl-mini-input">Building Microservices · 1 bản</div>
+                  </div>
+                  <div class="vl-mini-btn">Gửi yêu cầu đặt mượn</div>
+                </div>
+                <div class="vl-step-num mono">01</div>
+                <h3 class="vl-step-title">Chọn sách &amp; Bạn đọc</h3>
+                <p class="vl-step-desc">Bạn đọc tra cứu kho theo thời gian thực, chọn đầu sách khả dụng và gửi yêu cầu từ Web hoặc Console CLI.</p>
+              </article>
+
+              <article class="vl-step-card vl-accent-violet">
+                <div class="vl-step-preview">
+                  <div class="vl-mini-field">
+                    <span class="vl-mini-label">Idempotency-Key</span>
+                    <div class="vl-mini-input mono">req-2026-8f1c9a</div>
+                  </div>
+                  <div class="vl-mini-field">
+                    <span class="vl-mini-label">Giao dịch nguyên tử</span>
+                    <div class="vl-mini-input mono">Pending + Outbox + Audit</div>
+                  </div>
+                  <div class="vl-mini-pill-ok">
+                    <span class="mono">202 Accepted</span>
+                    <span>ĐÃ LƯU OUTBOX</span>
+                  </div>
+                </div>
+                <div class="vl-step-num mono">02</div>
+                <h3 class="vl-step-title">Ghi Outbox &amp; Đẩy RabbitMQ</h3>
+                <p class="vl-step-desc">Library.API lưu nguyên tử phiếu Pending kèm OutboxMessage, phát lên RabbitMQ với Publisher Confirms và chống gửi trùng.</p>
+              </article>
+
+              <article class="vl-step-card vl-accent-emerald">
+                <div class="vl-step-preview vl-mini-code mono">
+                  <div class="vl-mini-code-head">ReservationService.cs</div>
+                  <div><span class="c-dim">1</span> WHERE AvailableCopies &gt; 0</div>
+                  <div><span class="c-dim">2</span> SET   AvailableCopies = -1,</div>
+                  <div><span class="c-dim">3</span>       Status = "Reserved",</div>
+                  <div><span class="c-dim">4</span>       HoldExpires = "+48h"</div>
+                </div>
+                <div class="vl-step-num mono">03</div>
+                <h3 class="vl-step-title">Worker duyệt kho nguyên tử</h3>
+                <p class="vl-step-desc">Reservation Worker đọc tuần tự (prefetch = 1), cập nhật tồn kho nguyên tử chống overbooking và cô lập lỗi sang DLQ.</p>
+              </article>
+
+              <article class="vl-step-card vl-accent-amber">
+                <div class="vl-step-preview vl-mini-logs mono">
+                  <div class="vl-mini-code-head">Nhật ký trực tiếp · SSE</div>
+                  <div class="vl-log-row"><span>15:35</span><span>POST /reservations</span><span class="c-ok">202</span></div>
+                  <div class="vl-log-row"><span>15:35</span><span>OutboxPublished</span><span class="c-ok">ACK</span></div>
+                  <div class="vl-log-row"><span>15:35</span><span>Worker.Reserved</span><span class="c-ok">200</span></div>
+                  <div class="vl-log-row"><span>15:35</span><span>SSE library-update</span><span class="c-ok">LIVE</span></div>
+                </div>
+                <div class="vl-step-num mono">04</div>
+                <h3 class="vl-step-title">Đồng bộ tức thì qua SSE</h3>
+                <p class="vl-step-desc">Trình duyệt nhận sự kiện trực tiếp qua Server-Sent Events, hiển thị kết quả Reserved/Rejected kèm mã Correlation ID.</p>
+              </article>
+            </div>
+          </section>
+
+          <!-- Live cURL Terminal & Real Book Availability (ViLao Screenshot 2 Style) -->
+          <section class="vl-section vl-curl-section" id="vlCurlShowcase" aria-label="Gọi thử API bằng cURL">
+            <div class="vl-curl-grid">
+              <div class="vl-curl-left">
+                <div class="vl-sec-eyebrow"><span class="vl-sq"></span>GỌI THỬ TRONG 30 GIÂY</div>
+                <h2 class="vl-sec-title">Một lệnh curl, đặt mượn được ngay</h2>
+                <p class="vl-sec-sub">
+                  Base URL và mã GUID bên dưới là dữ liệu thật đang chạy trên máy của bạn. Nhấp vào một đầu sách để cập nhật ngay lệnh cURL mẫu.
+                </p>
+
+                <div class="vl-live-table-card">
+                  <div class="vl-live-table-head">
+                    <span>Kho sách đang mở đặt</span>
+                    <span class="mono">Khả dụng / Tổng</span>
+                  </div>
+                  <div class="vl-live-table-body" id="vlCurlBookList">
+                    <div class="vl-live-row-empty">Đang nạp danh mục sách...</div>
+                  </div>
+                  <div class="vl-live-table-foot">
+                    <button type="button" class="text-action" data-action="scroll-catalog">Xem toàn bộ kho sách &rarr;</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vl-curl-right">
+                <div class="vl-terminal">
+                  <div class="vl-term-bar">
+                    <div class="vl-term-dots" aria-hidden="true">
+                      <span class="dot-r"></span>
+                      <span class="dot-y"></span>
+                      <span class="dot-g"></span>
+                    </div>
+                    <div class="vl-term-title mono">library-api — curl</div>
+                    <button type="button" class="vl-term-copy" id="vlCopyCurlBtn" data-action="copy-curl">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      <span>Sao chép</span>
+                    </button>
+                  </div>
+                  <pre class="vl-term-body mono" id="vlCurlCode">$ curl -X POST http://localhost:5005/reservations \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: demo-req-001" \
+  -d '{
+    "bookId": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+    "userId": "11111111-1111-1111-1111-111111111111"
+  }'
+
+<span class="vl-term-ok">HTTP/1.1 202 Accepted</span>
+<span class="vl-term-res">{"status":"Pending","publishedToQueue":true,"message":"Yêu cầu đã được đưa vào hàng đợi xử lý."}</span></pre>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Interactive Endpoint & Protocol Reference (ViLao Screenshots 3 & 4 Style) -->
+          <section class="vl-section vl-api-section" aria-label="Danh mục Endpoint và giao thức">
+            <div class="vl-api-grid">
+              <div class="vl-api-left">
+                <div class="vl-sec-eyebrow"><span class="vl-sq"></span>NĂNG LỰC CỐT LÕI</div>
+                <h2 class="vl-sec-title">Gửi yêu cầu vào API.<br>Phần còn lại do hạ tầng xử lý.</h2>
+                <p class="vl-sec-sub">Chống gửi trùng, khóa tồn kho nguyên tử, retry 3 lần, Dead Letter Queue, nhật ký Correlation ID và thu hồi phiên đều nằm sẵn ở tầng nền.</p>
+
+                <div class="vl-cap-list" id="vlCapList">
+                  <button type="button" class="vl-cap-item is-active" data-vl-cap="reservations">
+                    <span class="vl-cap-num mono">01</span>
+                    <div class="vl-cap-body">
+                      <div class="vl-cap-title">Đặt mượn bất đồng bộ &amp; Idempotency</div>
+                      <div class="vl-cap-desc">Ghi Outbox + đẩy RabbitMQ, hỗ trợ khóa chống trùng lặp Idempotency-Key và gia hạn nguyên tử.</div>
+                    </div>
+                  </button>
+                  <button type="button" class="vl-cap-item" data-vl-cap="catalog">
+                    <span class="vl-cap-num mono">02</span>
+                    <div class="vl-cap-body">
+                      <div class="vl-cap-title">Kho sách &amp; Bạn đọc</div>
+                      <div class="vl-cap-desc">Tra cứu phân trang, lọc bản khả dụng, điều chỉnh tổng bản lưu kho và tra cứu sách theo bạn đọc.</div>
+                    </div>
+                  </button>
+                  <button type="button" class="vl-cap-item" data-vl-cap="auth">
+                    <span class="vl-cap-num mono">03</span>
+                    <div class="vl-cap-body">
+                      <div class="vl-cap-title">Xác thực Thủ thư &amp; Thu hồi Token</div>
+                      <div class="vl-cap-desc">Bearer Token HMAC-SHA256 kèm mã jti, đăng xuất thu hồi ngay lập tức cho 14 API quản trị.</div>
+                    </div>
+                  </button>
+                  <button type="button" class="vl-cap-item" data-vl-cap="observability">
+                    <span class="vl-cap-num mono">04</span>
+                    <div class="vl-cap-body">
+                      <div class="vl-cap-title">Giám sát SSE, DLQ &amp; Prometheus</div>
+                      <div class="vl-cap-desc">Kênh sự kiện trực tiếp, health check 200/503, phát lại DLQ và bộ đếm Prometheus/Grafana.</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div class="vl-api-right">
+                <div class="vl-proto-card">
+                  <div class="vl-proto-head">
+                    <div class="vl-proto-title">Endpoint &amp; protocols</div>
+                    <div class="vl-proto-base">
+                      <span class="vl-base-tag">Base URL</span>
+                      <code class="mono" id="vlProtoBaseUrl">http://localhost:5005</code>
+                    </div>
+                  </div>
+                  <div class="vl-proto-body" id="vlProtoBody">
+                    <div class="vl-proto-group">
+                      <div class="vl-proto-group-title">Đặt mượn &amp; Gia hạn (Minimal API)</div>
+                      <div class="vl-proto-row"><span class="vl-proto-k">Route</span><div class="vl-proto-routes mono"><span>POST /reservations</span><span>GET  /reservations/{id}</span><span>POST /reservations/{id}/cancel</span><span>POST /reservations/{id}/renew</span><span>GET  /reservations/overdue</span></div></div>
+                      <div class="vl-proto-row"><span class="vl-proto-k">Cơ chế</span><span class="vl-proto-v">Transactional Outbox · RabbitMQ · Atomic SQL</span></div>
+                      <div class="vl-proto-row"><span class="vl-proto-k">Headers</span><span class="vl-proto-params mono">Idempotency-Key, X-Correlation-ID, Authorization</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
         </section>
 
         <!-- 3. PHIẾU ĐẶT MƯỢN -->

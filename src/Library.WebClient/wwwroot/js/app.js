@@ -61,6 +61,8 @@ const state = {
   loggingOut: false,
   overdueReport: null,
   overdueExpanded: false,
+  vlCurlBookId: '',
+  vlActiveCap: 'reservations',
   tracker: {
     collapsed: true,
     phase: 'idle',
@@ -688,6 +690,7 @@ const app = {
       const overdue = stats.overdueLoans ?? 0;
 
       setText('kpiBooks', `${avail} / ${total}`);
+      setText('vlStatCopies', `${avail}/${total}`);
       setText('kpiBooksSub', `${stats.totalBooks ?? 0} đầu sách · ${stats.totalUsers ?? 0} bạn đọc`);
       setText('kpiUtilPct', `${utilPct.toFixed(1)}% đang mượn/giữ`);
       const utilBar = document.getElementById('kpiUtilBar');
@@ -797,6 +800,7 @@ const app = {
       const p95 = Number(m.p95LatencyMs ?? 0);
 
       setText('kpiLatency', `${avg.toFixed(1)} ms`);
+      setText('vlStatLatency', avg > 0 ? `${avg.toFixed(0)}ms` : '<50ms');
       const latBar = document.getElementById('kpiLatencyBar');
       if (latBar) {
         const latScore = Math.min(100, Math.max(12, Math.round(100 - Math.min(avg, 500) * 0.16)));
@@ -1016,6 +1020,7 @@ const app = {
       b.classList.toggle('active', b.getAttribute('data-loan-mode') === 'all');
     });
     this.syncActiveReaderInfo();
+    this.renderVlCurlShowcase();
     if (reloadLoans) this.loadUserLoans();
   },
 
@@ -1375,6 +1380,7 @@ const app = {
       if (!kw && !state.bookAvailOnly) {
         state.allBooks = state.books;
         setText('badgeBooks', `${state.books.length}`);
+        this.renderVlCurlShowcase();
       }
 
       if (!wrap) return;
@@ -3155,6 +3161,16 @@ const app = {
           const text = document.getElementById('prometheusBox')?.textContent || '';
           if (text) copyId(text, 'Prometheus Metrics');
         }
+        else if (act === 'scroll-catalog') {
+          document.getElementById('bookCatalogSurface')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        else if (act === 'scroll-curl') {
+          document.getElementById('vlCurlShowcase')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        else if (act === 'copy-curl') {
+          const cmd = this.buildVlCurlCommand();
+          copyId(cmd, 'Lệnh cURL đặt mượn');
+        }
         else if (act === 'lab-burst') this.runWithButtonLock(actionEl, () => this.runLabBurst());
         else if (act === 'lab-idempotency-key') this.runWithButtonLock(actionEl, () => this.runLabIdempotencyKey());
         else if (act === 'lab-idempotent-consumer') this.runWithButtonLock(actionEl, () => this.runLabIdempotentConsumer());
@@ -3303,11 +3319,169 @@ const app = {
         return;
       }
 
+      const vlCurlBookEl = target.closest('[data-vl-curl-book]');
+      if (vlCurlBookEl) {
+        state.vlCurlBookId = vlCurlBookEl.getAttribute('data-vl-curl-book') || '';
+        this.renderVlCurlShowcase();
+        return;
+      }
+
+      const vlCapEl = target.closest('[data-vl-cap]');
+      if (vlCapEl) {
+        const key = vlCapEl.getAttribute('data-vl-cap') || 'reservations';
+        this.renderVlProtocolCard(key);
+        return;
+      }
+
       const rowOrderEl = target.closest('[data-row-order]');
       if (rowOrderEl) {
         this.openReservationDrawer(rowOrderEl.getAttribute('data-row-order'));
       }
     });
+  },
+
+  buildVlCurlCommand() {
+    const books = state.allBooks && state.allBooks.length ? state.allBooks : state.books;
+    const selectedBook = books.find(b => b.id === state.vlCurlBookId) || books[0];
+    const bookId = selectedBook ? selectedBook.id : 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+    const userId = this.getActiveReaderId() || '11111111-1111-1111-1111-111111111111';
+    const origin = window.location.origin || 'http://localhost:8088';
+    return [
+      `curl -X POST ${origin}/api/reservations \\`,
+      `  -H "Content-Type: application/json" \\`,
+      `  -H "Idempotency-Key: demo-req-001" \\`,
+      `  -d '{`,
+      `    "bookId": "${bookId}",`,
+      `    "userId": "${userId}"`,
+      `  }'`
+    ].join('\n');
+  },
+
+  renderVlCurlShowcase() {
+    const listEl = document.getElementById('vlCurlBookList');
+    const codeEl = document.getElementById('vlCurlCode');
+    const baseEl = document.getElementById('vlProtoBaseUrl');
+    if (baseEl && window.location.origin) {
+      baseEl.textContent = `${window.location.origin}/api`;
+    }
+
+    const books = state.allBooks && state.allBooks.length ? state.allBooks : state.books;
+    if (!state.vlCurlBookId && books.length > 0) {
+      state.vlCurlBookId = books[0].id;
+    }
+
+    if (listEl) {
+      if (!books.length) {
+        listEl.innerHTML = '<div class="vl-live-row-empty">Chưa có đầu sách nào trong kho.</div>';
+      } else {
+        listEl.innerHTML = books.slice(0, 5).map(b => {
+          const selected = b.id === state.vlCurlBookId;
+          const stockCls = b.availableCopies <= 0 ? 'is-out' : (b.availableCopies === 1 ? 'is-low' : '');
+          return `
+            <button type="button" class="vl-live-row ${selected ? 'is-selected' : ''}" data-vl-curl-book="${esc(b.id)}">
+              <div class="vl-live-row-main">
+                <div class="vl-live-row-title">${esc(b.title)}</div>
+                <div class="vl-live-row-sub">${esc(b.author || 'Thư viện Phân tán')} · <span class="mono">${esc(b.id.slice(0, 8))}</span></div>
+              </div>
+              <span class="vl-live-row-stock num ${stockCls}">${b.availableCopies} / ${b.totalCopies}</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    if (codeEl) {
+      const cmd = this.buildVlCurlCommand();
+      codeEl.innerHTML = `${esc(`$ ${cmd}`)}\n\n<span class="vl-term-ok">HTTP/1.1 202 Accepted</span>\n<span class="vl-term-res">{"status":"Pending","publishedToQueue":true,"message":"Yêu cầu đã được đưa vào hàng đợi xử lý."}</span>`;
+    }
+  },
+
+  renderVlProtocolCard(key) {
+    state.vlActiveCap = key;
+    document.querySelectorAll('#vlCapList .vl-cap-item').forEach(btn => {
+      btn.classList.toggle('is-active', btn.getAttribute('data-vl-cap') === key);
+    });
+
+    const body = document.getElementById('vlProtoBody');
+    if (!body) return;
+
+    const specs = {
+      reservations: [
+        {
+          title: 'Luồng đặt mượn bất đồng bộ & Gia hạn',
+          routes: ['POST /reservations', 'GET  /reservations/{id}', 'POST /reservations/{id}/cancel', 'POST /reservations/{id}/renew', 'GET  /reservations/overdue'],
+          support: 'Transactional Outbox · RabbitMQ · Atomic SQL · Max 2 lần gia hạn',
+          params: 'bookId, userId, extraDays, Idempotency-Key, X-Correlation-ID'
+        },
+        {
+          title: 'Vận hành & Xuất báo cáo Thủ thư',
+          routes: ['GET  /reservations', 'PUT  /reservations/{id}/status', 'GET  /reservations/export.csv'],
+          support: 'Chuyển trạng thái Borrowed/Returned · CSV UTF-8 BOM chống formula injection',
+          params: 'status, search, page, pageSize, Authorization: Bearer <token>'
+        }
+      ],
+      catalog: [
+        {
+          title: 'Danh mục & Tồn kho sách',
+          routes: ['GET  /books', 'GET  /books/{id}', 'POST /books', 'PUT  /books/{id}'],
+          support: 'Tìm theo nhan đề/tác giả/ISBN · Lọc bản khả dụng · Điều chỉnh tổng bản nguyên tử',
+          params: 'search, availableOnly, page, pageSize, X-Total-Count'
+        },
+        {
+          title: 'Thẻ bạn đọc & Sách đang giữ/mượn',
+          routes: ['GET  /users', 'POST /users', 'GET  /users/{userId}/reservations'],
+          support: 'Kiểm tra trùng Email · Lọc phiếu hoạt động hoặc theo 5 trạng thái',
+          params: 'activeOnly, status, fullName, email, phoneNumber'
+        }
+      ],
+      auth: [
+        {
+          title: 'Xác thực Thủ thư & Thu hồi phiên (Revocation)',
+          routes: ['POST /auth/login', 'GET  /auth/me', 'POST /auth/logout'],
+          support: 'Bearer Token HMAC-SHA256 kèm mã jti · Thu hồi ngay lập tức khi đăng xuất · Rate Limit 15/phút',
+          params: 'username, password, Authorization: Bearer <token>'
+        },
+        {
+          title: 'Phân tách Cổng Bạn đọc & Khu Quản trị',
+          routes: ['5 API Đề tài 20 (Công khai)', '14 API Quản trị (Cưỡng chế 401)'],
+          support: 'Ghi nhận AuditLog mọi lần đăng nhập/đăng xuất và thao tác quầy thủ thư',
+          params: 'StaffAuthOptions, RequireLibrarianEndpointFilter'
+        }
+      ],
+      observability: [
+        {
+          title: 'Cập nhật trực tiếp SSE & Chẩn đoán DLQ',
+          routes: ['GET  /events/stream', 'POST /diagnostics/republish/{id}', 'POST /diagnostics/poison-message', 'POST /diagnostics/replay-dlq'],
+          support: 'Server-Sent Events heartbeat 15s · Retry 3 lần (1s → 2s → 4s) · Phát lại DLQ',
+          params: 'maxCount (1..100), X-Correlation-ID'
+        },
+        {
+          title: 'Health Check, Snapshot & Prometheus/Grafana',
+          routes: ['GET  /health', 'GET  /queues', 'GET  /dashboard/snapshot', 'GET  /metrics', 'GET  /metrics/summary'],
+          support: 'Prometheus text/plain 0.0.4 · Working Set/GC Heap/Status Class · Profile --profile monitoring',
+          params: '200 Healthy / 503 Degraded, Brotli/Gzip'
+        }
+      ]
+    };
+
+    const groups = specs[key] || specs.reservations;
+    body.innerHTML = groups.map(g => `
+      <div class="vl-proto-group">
+        <div class="vl-proto-group-title">${esc(g.title)}</div>
+        <div class="vl-proto-row">
+          <span class="vl-proto-k">Route</span>
+          <div class="vl-proto-routes mono">${g.routes.map(r => `<span>${esc(r)}</span>`).join('')}</div>
+        </div>
+        <div class="vl-proto-row">
+          <span class="vl-proto-k">Hỗ trợ</span>
+          <span class="vl-proto-v">${esc(g.support)}</span>
+        </div>
+        <div class="vl-proto-row">
+          <span class="vl-proto-k">Tham số</span>
+          <span class="vl-proto-params mono">${esc(g.params)}</span>
+        </div>
+      </div>
+    `).join('');
   },
 
   async init() {
@@ -3319,6 +3493,7 @@ const app = {
       this.applyTheme();
       this.applySidebar();
       this.renderPipelineTracker();
+      this.renderVlProtocolCard(state.vlActiveCap);
       this.bindEvents();
 
       const params = new URLSearchParams(window.location.search);
