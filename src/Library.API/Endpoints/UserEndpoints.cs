@@ -22,8 +22,9 @@ public static class UserEndpoints
             var users = await db.Users.AsNoTracking().OrderBy(u => u.FullName).ToListAsync(ct);
             return Results.Ok(users);
         })
+        .AddEndpointFilter<RequireLibrarianEndpointFilter>()
         .WithName("GetUsers")
-        .WithSummary("Tra cứu danh sách bạn đọc đã đăng ký thẻ thư viện");
+        .WithSummary("Tra cứu danh sách bạn đọc đã đăng ký thẻ thư viện (yêu cầu quyền Thủ thư)");
 
         group.MapPost("/", async (
             HttpContext ctx,
@@ -58,6 +59,26 @@ public static class UserEndpoints
                 return ApiResponses.Problem(ctx, StatusCodes.Status400BadRequest, "Dữ liệu không hợp lệ", "Số điện thoại không được vượt quá 30 ký tự.");
             }
 
+            string effectivePassword;
+            if (string.IsNullOrEmpty(req.Password))
+            {
+                effectivePassword = PasswordHasherHelper.DefaultDemoPassword;
+            }
+            else
+            {
+                if (req.Password.Length < 6)
+                {
+                    return ApiResponses.Problem(ctx, StatusCodes.Status400BadRequest, "Dữ liệu không hợp lệ", "Mật khẩu bạn đọc phải có ít nhất 6 ký tự.");
+                }
+
+                if (req.Password.Length > 128)
+                {
+                    return ApiResponses.Problem(ctx, StatusCodes.Status400BadRequest, "Dữ liệu không hợp lệ", "Mật khẩu bạn đọc không được vượt quá 128 ký tự.");
+                }
+
+                effectivePassword = req.Password;
+            }
+
             if (!string.IsNullOrEmpty(email))
             {
                 var emailExists = await db.Users.AnyAsync(u => u.Email.ToLower() == email, ct);
@@ -77,6 +98,7 @@ public static class UserEndpoints
                 FullName = fullName,
                 Email = email,
                 PhoneNumber = phoneNumber,
+                PasswordHash = PasswordHasherHelper.HashPassword(effectivePassword),
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -195,7 +217,7 @@ public static class UserEndpoints
         return app;
     }
 
-    private static bool IsValidEmail(string email)
+    internal static bool IsValidEmail(string email)
     {
         if (!MailAddress.TryCreate(email, out var address) ||
             !string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase))
@@ -207,7 +229,7 @@ public static class UserEndpoints
         return atIndex > 0 && email[(atIndex + 1)..].Contains('.');
     }
 
-    private static bool IsUniqueConstraintViolation(DbUpdateException ex)
+    internal static bool IsUniqueConstraintViolation(DbUpdateException ex)
     {
         for (var current = ex.InnerException; current is not null; current = current.InnerException)
         {

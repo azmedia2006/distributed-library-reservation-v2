@@ -139,6 +139,9 @@ public sealed class LibraryApiIntegrationTests : IDisposable
         var unauthStatus = await _client.PutAsJsonAsync($"/reservations/{Guid.NewGuid()}/status", new { newStatus = "Borrowed" });
         Assert.Equal(HttpStatusCode.Unauthorized, unauthStatus.StatusCode);
 
+        var unauthGetUsers = await _client.GetAsync("/users");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthGetUsers.StatusCode);
+
         var unauthCreateUser = await _client.PostAsJsonAsync("/users", new
         {
             fullName = "Unauthorized Reader",
@@ -191,6 +194,13 @@ public sealed class LibraryApiIntegrationTests : IDisposable
             phoneNumber = "0911223344"
         });
         Assert.Equal(HttpStatusCode.Created, createdUserRes.StatusCode);
+        var createdUserJson = await createdUserRes.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("passwordHash", createdUserJson, StringComparison.OrdinalIgnoreCase);
+
+        var allUsersRes = await authClient.GetAsync("/users");
+        Assert.Equal(HttpStatusCode.OK, allUsersRes.StatusCode);
+        var allUsersJson = await allUsersRes.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("passwordHash", allUsersJson, StringComparison.OrdinalIgnoreCase);
 
         var allReservationsRes = await authClient.GetAsync("/reservations");
         Assert.Equal(HttpStatusCode.OK, allReservationsRes.StatusCode);
@@ -318,11 +328,11 @@ public sealed class LibraryApiIntegrationTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync($"/reservations/{reservationId}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync($"/users/{SeedUserId}/reservations")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/users")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/reservations/{reservationId}/cancel", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/dashboard/snapshot")).StatusCode);
 
-        // All 11 Librarian management endpoints must strictly return 401 without Bearer token.
+        // All 12 Librarian management endpoints (including GET /users) must strictly return 401 without Bearer token.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/users")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsJsonAsync("/books", new { title = "X", totalCopies = 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PutAsJsonAsync($"/books/{SeedSingleCopyBookId}", new { totalCopies = 2 })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostAsJsonAsync("/users", new { fullName = "X", email = "x@lib.vn" })).StatusCode);

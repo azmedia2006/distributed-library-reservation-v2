@@ -44,6 +44,7 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
             entity.Property(u => u.FullName).IsRequired().HasMaxLength(150);
             entity.Property(u => u.Email).IsRequired().HasMaxLength(150);
             entity.Property(u => u.PhoneNumber).HasMaxLength(30);
+            entity.Property(u => u.PasswordHash).HasMaxLength(256).HasDefaultValue(string.Empty);
             entity.HasIndex(u => u.Email)
                   .IsUnique()
                   .HasFilter("\"Email\" <> ''");
@@ -247,6 +248,9 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
             """CREATE INDEX IF NOT EXISTS "IX_OutboxMessages_AggregateId" ON "OutboxMessages" ("AggregateId");""", ct);
 
         await context.Database.ExecuteSqlRawAsync(
+            """ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "PasswordHash" character varying(256) NOT NULL DEFAULT '';""", ct);
+
+        await context.Database.ExecuteSqlRawAsync(
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_Email" ON "Users" ("Email") WHERE "Email" <> '';""", ct);
 
         await context.Database.ExecuteSqlRawAsync(
@@ -365,6 +369,35 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
             await context.Database.ExecuteSqlRawAsync(
                 """CREATE INDEX IF NOT EXISTS "IX_Reservations_Status_DueAtUtc" ON "Reservations" ("Status", "DueAtUtc");""",
                 ct);
+
+            var hasPasswordHash = false;
+            await using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = """PRAGMA table_info("Users");""";
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    if (string.Equals(reader.GetString(1), "PasswordHash", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasPasswordHash = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasPasswordHash)
+            {
+                try
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        """ALTER TABLE "Users" ADD COLUMN "PasswordHash" TEXT NOT NULL DEFAULT '';""",
+                        ct);
+                }
+                catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Another instance added the column concurrently; safe to ignore.
+                }
+            }
         }
         finally
         {
@@ -405,6 +438,17 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
                 await context.Users.AddRangeAsync(missingUsers, ct);
             }
         }
+        else
+        {
+            var usersMissingPassword = await context.Users
+                .Where(u => string.IsNullOrEmpty(u.PasswordHash))
+                .ToListAsync(ct);
+
+            foreach (var user in usersMissingPassword)
+            {
+                user.PasswordHash = PasswordHasherHelper.HashPassword(PasswordHasherHelper.DefaultDemoPassword);
+            }
+        }
 
         if (!await context.Books.AnyAsync(ct))
         {
@@ -431,21 +475,24 @@ public class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbCo
             Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
             FullName = "Nguyễn Văn An",
             Email = "an.nguyen@library.edu.vn",
-            PhoneNumber = "0901234567"
+            PhoneNumber = "0901234567",
+            PasswordHash = PasswordHasherHelper.HashPassword(PasswordHasherHelper.DefaultDemoPassword)
         },
         new User
         {
             Id = Guid.Parse("22222222-2222-2222-2222-222222222222"),
             FullName = "Trần Thị Bình",
             Email = "binh.tran@library.edu.vn",
-            PhoneNumber = "0912345678"
+            PhoneNumber = "0912345678",
+            PasswordHash = PasswordHasherHelper.HashPassword(PasswordHasherHelper.DefaultDemoPassword)
         },
         new User
         {
             Id = Guid.Parse("33333333-3333-3333-3333-333333333333"),
             FullName = "Lê Hoàng Cường",
             Email = "cuong.le@library.edu.vn",
-            PhoneNumber = "0987654321"
+            PhoneNumber = "0987654321",
+            PasswordHash = PasswordHasherHelper.HashPassword(PasswordHasherHelper.DefaultDemoPassword)
         }
     ];
 
