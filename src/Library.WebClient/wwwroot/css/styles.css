@@ -4266,3 +4266,159 @@ textarea.text-input {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   ViLao Diamond Hub Live Motion Animations (60fps GPU-friendly SVG motion)
+   ========================================================================== */
+
+.vl-halo-breath {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vlHaloBreath 4.2s ease-in-out infinite;
+}
+
+.vl-flow {
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-dasharray: 28 190;
+  stroke-dashoffset: 218;
+  opacity: 0.78;
+  animation: vlDashFlow 2.7s linear infinite;
+}
+
+.vl-flow-fast {
+  animation-duration: 1.95s;
+}
+
+.vl-flow-slow {
+  animation-duration: 3.35s;
+}
+
+.vl-flow-blue { stroke: #3b82f6; }
+.vl-flow-sky { stroke: #0ea5e9; }
+.vl-flow-indigo { stroke: #6366f1; }
+.vl-flow-emerald { stroke: #10b981; }
+.vl-flow-amber { stroke: #f59e0b; }
+
+.vl-core-orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vlOrbitSpin 12s linear infinite;
+}
+
+.vl-core-ring-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vlCoreRingPulse 2.4s ease-out infinite;
+}
+
+.vl-core-orb {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vlOrbBreath 2.8s ease-in-out infinite;
+}
+
+.vl-wing {
+  transition: stroke 0.25s ease, filter 0.25s ease;
+  animation: vlWingGlow 4.8s ease-in-out infinite;
+}
+.vl-wing-2 { animation-delay: 1.2s; }
+.vl-wing-3 { animation-delay: 2.4s; }
+.vl-wing-4 { animation-delay: 3.6s; }
+
+.vl-check-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vlCheckPing 2.4s ease-out infinite;
+}
+
+.vl-tag-float {
+  animation: vlTagPulse 3.2s ease-in-out infinite;
+}
+
+.vl-node {
+  cursor: pointer;
+}
+
+.vl-node .vl-node-pill {
+  transition: stroke 0.2s ease, filter 0.2s ease;
+}
+
+.vl-node:hover .vl-node-pill {
+  stroke: #3b82f6;
+  filter: drop-shadow(0 8px 18px rgba(37, 99, 235, 0.18));
+}
+
+.vl-node-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vlDotBlink 3s ease-in-out infinite;
+}
+
+.vl-delay-1 { animation-delay: 0.7s; }
+.vl-delay-2 { animation-delay: 1.4s; }
+.vl-delay-3 { animation-delay: 2.1s; }
+
+@keyframes vlDashFlow {
+  0% { stroke-dashoffset: 218; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes vlOrbitSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes vlCoreRingPulse {
+  0% { transform: scale(0.92); opacity: 0.75; }
+  75% { transform: scale(1.48); opacity: 0; }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+
+@keyframes vlOrbBreath {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes vlHaloBreath {
+  0%, 100% { transform: scale(0.96); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes vlWingGlow {
+  0%, 100% { stroke: rgba(255, 255, 255, 0.1); }
+  25% { stroke: rgba(96, 165, 250, 0.55); }
+}
+
+@keyframes vlCheckPing {
+  0% { transform: scale(1); opacity: 0.7; }
+  75% { transform: scale(1.85); opacity: 0; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
+@keyframes vlTagPulse {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+
+@keyframes vlDotBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.84); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vl-halo-breath,
+  .vl-flow,
+  .vl-core-orbit,
+  .vl-core-ring-pulse,
+  .vl-core-orb,
+  .vl-wing,
+  .vl-check-ping,
+  .vl-tag-float,
+  .vl-node-dot {
+    animation: none !important;
+  }
+  .vl-packets {
+    display: none;
+  }
+}
