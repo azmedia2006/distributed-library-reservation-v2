@@ -64,13 +64,55 @@ public sealed record ReservationDetailDto(
     DateTime? HoldExpiresAtUtc,
     DateTime? DueAtUtc,
     bool IsOverdue,
-    List<AuditEntryDto>? AuditTrail);
+    List<AuditEntryDto>? AuditTrail,
+    int RenewalCount = 0);
 
 public sealed record StaffLoginResponse(
     string Token,
     string Username,
     string? DisplayName,
     string? Role);
+
+public sealed record StaffLogoutResponse(
+    string? Message,
+    DateTime? RevokedAtUtc,
+    string? Username);
+
+public sealed record RenewReservationResponseDto(
+    Guid Id,
+    string Status,
+    DateTime? DueAtUtc,
+    int RenewalCount,
+    int MaxRenewals,
+    string? Message);
+
+public sealed record OverdueReservationItemDto(
+    Guid Id,
+    Guid BookId,
+    string? BookTitle,
+    Guid UserId,
+    string? UserName,
+    string Status,
+    DateTime? DueAtUtc,
+    int RenewalCount,
+    double HoursOverdue);
+
+public sealed record ExpiringSoonHoldItemDto(
+    Guid Id,
+    Guid BookId,
+    string? BookTitle,
+    Guid UserId,
+    string? UserName,
+    string Status,
+    DateTime? HoldExpiresAtUtc,
+    double HoursRemaining);
+
+public sealed record OverdueSummaryResponseDto(
+    DateTime? GeneratedAtUtc,
+    int OverdueCount,
+    int ExpiringSoonCount,
+    List<OverdueReservationItemDto>? OverdueReservations,
+    List<ExpiringSoonHoldItemDto>? ExpiringSoonHolds);
 
 public sealed record HealthResponseDto(
     string? Status,

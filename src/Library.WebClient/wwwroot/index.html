@@ -149,7 +149,7 @@
           <span class="status-pill health-hide-sm" id="pillMq"><span class="pulse-dot"></span>RabbitMQ</span>
           <span class="status-pill health-hide-md num" id="pillLatency" title="Độ trễ phản hồi API">API — ms</span>
 
-          <button class="icon-btn" id="refreshBtn" title="Làm mới dữ liệu">
+          <button class="icon-btn" id="refreshBtn" title="Làm mới dữ liệu (phím R)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
           </button>
           <button class="icon-btn" id="themeToggleBtn" title="Chuyển chế độ Sáng / Tối">
@@ -467,6 +467,7 @@
                 <div class="search-field">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                   <input type="text" id="bookSearch" class="text-input" placeholder="Tìm theo nhan đề sách, tác giả hoặc mã ISBN...">
+                  <span class="kbd search-kbd" aria-hidden="true">/</span>
                 </div>
               </div>
               <div class="book-grid" id="bookCatalog">
@@ -508,10 +509,23 @@
           <div class="view-header">
             <div>
               <h1 class="view-title">Quản lý phiếu đặt mượn</h1>
-              <p class="view-sub">Theo dõi hạn giữ sách (48 giờ), hạn trả sách (14 ngày), cập nhật trạng thái quầy và xuất file Excel (.csv).</p>
+              <p class="view-sub">Theo dõi hạn giữ sách (48 giờ), hạn trả sách (14 ngày), gia hạn mượn (+7 ngày) và xuất file Excel (.csv).</p>
             </div>
             <div class="action-row">
               <button class="btn btn-outline" data-action="export-reservations">Xuất Excel (.csv)</button>
+            </div>
+          </div>
+
+          <div class="overdue-banner is-clean" id="overdueAlertBanner" aria-live="polite">
+            <div class="overdue-banner-bar">
+              <div class="overdue-banner-left">
+                <div class="overdue-banner-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                </div>
+                <div class="overdue-banner-summary">
+                  <span class="overdue-banner-title">Đang kiểm tra hạn trả &amp; giữ sách...</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -535,6 +549,7 @@
               <div class="search-field">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input type="text" id="manageSearch" class="text-input" placeholder="Lọc theo họ tên bạn đọc, tên sách hoặc mã Correlation ID...">
+                <span class="kbd search-kbd" aria-hidden="true">/</span>
               </div>
             </div>
 
@@ -711,6 +726,7 @@
               <div class="search-field">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input type="text" id="auditSearch" class="text-input" placeholder="Tìm theo Correlation ID, loại sự kiện hoặc nội dung...">
+                <span class="kbd search-kbd" aria-hidden="true">/</span>
               </div>
               <div class="pill-switch" id="auditServiceSwitch">
                 <button class="pill-option active" data-audit-svc="">Mọi thành phần</button>
@@ -972,6 +988,11 @@
       <span class="kbd">ESC</span>
     </div>
     <div class="cmd-list" id="cmdList"></div>
+    <div class="cmd-footer" aria-hidden="true">
+      <span><span class="kbd">/</span> Tìm kiếm trang hiện tại</span>
+      <span><span class="kbd">R</span> Làm mới dữ liệu</span>
+      <span><span class="kbd">Esc</span> Đóng hộp thoại</span>
+    </div>
   </div>
 
   <div class="toast-container" id="toastBox"></div>

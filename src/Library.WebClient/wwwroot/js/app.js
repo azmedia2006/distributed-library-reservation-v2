@@ -58,6 +58,9 @@ const state = {
   cmdOpen: false,
   cmdItems: [],
   cmdIndex: 0,
+  loggingOut: false,
+  overdueReport: null,
+  overdueExpanded: false,
   tracker: {
     collapsed: true,
     phase: 'idle',
@@ -139,6 +142,21 @@ function formatElapsedMs(startIso, endIso) {
   const diff = end - start;
   if (diff < 1000) return `${Math.max(1, Math.round(diff))} ms`;
   return `${(diff / 1000).toFixed(2)} giây`;
+}
+
+function formatDurationHours(hours) {
+  const h = Math.max(0, Number(hours) || 0);
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))} phút`;
+  if (h < 24) return `${h.toFixed(1)} giờ`;
+  return `${(h / 24).toFixed(1)} ngày`;
+}
+
+function isTypingTarget(target) {
+  if (!(target instanceof Element)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest('[contenteditable="true"]'));
 }
 
 function initials(fullName) {
@@ -392,7 +410,7 @@ const app = {
     const loadTasks = [];
     if (resolved === 'dashboard') loadTasks.push(this.loadDashboard());
     if (resolved === 'catalog') loadTasks.push(this.loadBooks(), this.loadUserLoans());
-    if (resolved === 'manage') loadTasks.push(this.loadAllOrders());
+    if (resolved === 'manage') loadTasks.push(this.loadAllOrders(), this.loadOverdueAlerts());
     if (resolved === 'members') this.renderMembers();
     if (resolved === 'queues') loadTasks.push(this.loadTelemetry(), this.loadPrometheusMetrics());
     if (resolved === 'audit') loadTasks.push(this.loadAuditLogs());
@@ -402,6 +420,26 @@ const app = {
       this.startTopLoader();
       Promise.allSettled(loadTasks).finally(() => this.finishTopLoader());
     }
+  },
+
+  hasOpenOverlay() {
+    return state.cmdOpen || Boolean(document.querySelector('.sheet.open'));
+  },
+
+  focusActiveSearchInput() {
+    const map = {
+      catalog: 'bookSearch',
+      manage: 'manageSearch',
+      audit: 'auditSearch',
+      lookup: 'lookupInput'
+    };
+    const inputId = map[state.activeView];
+    if (!inputId) return false;
+    const input = document.getElementById(inputId);
+    if (!(input instanceof HTMLInputElement)) return false;
+    input.focus();
+    input.select();
+    return true;
   },
 
   openSheet(id) {
@@ -490,10 +528,14 @@ const app = {
     state.staffToken = '';
     state.staffName = '';
     state.pendingAdminView = null;
+    state.overdueReport = null;
+    state.overdueExpanded = false;
     localStorage.removeItem('lib_staff_token');
     localStorage.removeItem('lib_staff_name');
     localStorage.removeItem('lib_staff_user');
     state.recentOrders = [...state.userLoans].slice(0, 6);
+    const overdueBanner = document.getElementById('overdueAlertBanner');
+    if (overdueBanner) overdueBanner.style.display = 'none';
     const manageBody = document.getElementById('manageTableBody');
     if (manageBody) manageBody.innerHTML = '<tr><td colspan="7" class="empty-box">Vui lòng đăng nhập Thủ thư để xem danh sách phiếu.</td></tr>';
     const auditBody = document.getElementById('auditTableBody');
@@ -565,12 +607,31 @@ const app = {
     return result;
   },
 
-  handleStaffClick() {
+  async handleStaffClick() {
     if (state.staffToken) {
+      if (state.loggingOut) return;
+      state.loggingOut = true;
+      let revokedOnServer = false;
+      try {
+        const res = await fetch(`${API_BASE}/auth/logout`, {
+          method: 'POST',
+          headers: authHeaders()
+        });
+        if (res.ok) {
+          revokedOnServer = true;
+        }
+      } catch {
+        // Bỏ qua lỗi mạng hoặc 401 khi máy chủ tạm gián đoạn; vẫn xóa phiên cục bộ.
+      } finally {
+        state.loggingOut = false;
+      }
+
       this.clearStaffSession();
       this.closeSheets();
       this.switchView('catalog');
-      notify('Đã đăng xuất — chuyển về <strong>Cổng Bạn đọc</strong>.');
+      notify(revokedOnServer
+        ? 'Đã đăng xuất &amp; thu hồi phiên Thủ thư — chuyển về <strong>Cổng Bạn đọc</strong>.'
+        : 'Đã đăng xuất — chuyển về <strong>Cổng Bạn đọc</strong>.');
     } else {
       this.goToLogin(state.pendingAdminView || 'dashboard');
     }
@@ -1792,16 +1853,20 @@ const app = {
   },
 
   renderPolicyHint(r) {
+    const renewalCount = r.renewalCount ?? 0;
+    const renewBadge = renewalCount > 0
+      ? ` <span class="badge badge-Renewed num" title="Đã gia hạn ${renewalCount}/2 lần">GH ${renewalCount}/2</span>`
+      : '';
     if (r.isOverdue) {
-      return `<div style="margin:4px 0;"><span class="badge badge-Overdue">Quá hạn trả (${formatShortDate(r.dueAtUtc)})</span></div>`;
+      return `<div style="margin:4px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span class="badge badge-Overdue">Quá hạn trả (${formatShortDate(r.dueAtUtc)})</span>${renewBadge}</div>`;
     }
     if (r.status === 'Borrowed' && r.dueAtUtc) {
-      return `<div style="font-size:11.5px;color:var(--emerald-text);margin:3px 0;">Hạn trả sách: <strong class="num">${formatShortDate(r.dueAtUtc)}</strong></div>`;
+      return `<div style="font-size:11.5px;color:var(--emerald-text);margin:3px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"><span>Hạn trả sách: <strong class="num">${formatShortDate(r.dueAtUtc)}</strong></span>${renewBadge}</div>`;
     }
     if (r.status === 'Reserved' && r.holdExpiresAtUtc) {
       return `<div style="font-size:11.5px;color:var(--amber-text);margin:3px 0;">Hạn giữ sách: <strong class="num">${formatShortDate(r.holdExpiresAtUtc)}</strong></div>`;
     }
-    return '';
+    return renewalCount > 0 ? `<div style="margin:4px 0;">${renewBadge}</div>` : '';
   },
 
   renderLoanButtons(r) {
@@ -1810,12 +1875,186 @@ const app = {
       btns.push(`<button class="btn btn-primary btn-sm" data-status-id="${esc(r.id)}" data-new-status="Borrowed">Nhận sách</button>`);
     }
     if (this.isStaff() && r.status === 'Borrowed') {
+      if (!r.isOverdue && (r.renewalCount ?? 0) < 2) {
+        btns.push(`<button class="btn btn-renew btn-sm" data-renew-id="${esc(r.id)}" title="Gia hạn thêm 7 ngày (${r.renewalCount ?? 0}/2)">Gia hạn +7d</button>`);
+      }
       btns.push(`<button class="btn btn-outline btn-sm" data-status-id="${esc(r.id)}" data-new-status="Returned">Trả sách</button>`);
     }
     if (r.status === 'Pending' || r.status === 'Reserved') {
       btns.push(`<button class="btn btn-danger-quiet btn-sm" data-cancel-id="${esc(r.id)}">Hủy đặt</button>`);
     }
     return btns.length ? `<div class="loan-actions">${btns.join('')}</div>` : '';
+  },
+
+  async renewLoan(id, reopenDrawer = false, extraDays = 7) {
+    try {
+      const res = await fetch(`${API_BASE}/reservations/${encodeURIComponent(id)}/renew`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ extraDays })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (this.handleHttpRejection(res, data)) return;
+      if (!res.ok) {
+        notify(esc(extractErrorMessage(data, 'Không thể gia hạn phiếu mượn.')), true);
+        return;
+      }
+      const dueStr = data.dueAtUtc ? formatShortDate(data.dueAtUtc) : '—';
+      const countStr = `${data.renewalCount ?? 1}/${data.maxRenewals ?? 2}`;
+      notify(`Đã gia hạn phiếu <code>#${esc(id.slice(0, 8))}</code> · Hạn trả mới: <strong class="num">${esc(dueStr)}</strong> (GH ${esc(countStr)}).`);
+      await this.refreshAll();
+      if (state.tracker.id === id) await this.syncTrackedReservation();
+      if (reopenDrawer) await this.openReservationDrawer(id);
+    } catch {
+      notify('Lỗi kết nối tới Library API khi gia hạn phiếu mượn.', true);
+    }
+  },
+
+  toggleOverduePanel() {
+    state.overdueExpanded = !state.overdueExpanded;
+    this.renderOverdueBanner();
+  },
+
+  async loadOverdueAlerts() {
+    const banner = document.getElementById('overdueAlertBanner');
+    if (!banner || !this.isStaff()) return;
+
+    try {
+      const res = await fetch(`${API_BASE}/reservations/overdue?expiringWithinHours=6`, {
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        if (this.handleHttpRejection(res, err)) return;
+        banner.style.display = 'none';
+        return;
+      }
+      state.overdueReport = await res.json();
+      banner.style.display = '';
+      this.renderOverdueBanner();
+    } catch {
+      banner.style.display = 'none';
+    }
+  },
+
+  renderOverdueBanner() {
+    const banner = document.getElementById('overdueAlertBanner');
+    if (!banner) return;
+    const report = state.overdueReport;
+    if (!report) {
+      banner.style.display = 'none';
+      return;
+    }
+
+    const overdueCount = Number(report.overdueCount ?? 0);
+    const expiringCount = Number(report.expiringSoonCount ?? 0);
+    const overdueList = Array.isArray(report.overdueReservations) ? report.overdueReservations : [];
+    const expiringList = Array.isArray(report.expiringSoonHolds) ? report.expiringSoonHolds : [];
+    const totalAlerts = overdueCount + expiringCount;
+    const updatedText = report.generatedAtUtc ? `Cập nhật ${formatShortDate(report.generatedAtUtc)}` : '';
+
+    if (totalAlerts === 0) {
+      state.overdueExpanded = false;
+      banner.className = 'overdue-banner is-clean';
+      banner.innerHTML = `
+        <div class="overdue-banner-bar">
+          <div class="overdue-banner-left">
+            <div class="overdue-banner-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <div class="overdue-banner-summary">
+              <span class="overdue-banner-title">Không có phiếu quá hạn hoặc sắp hết hạn giữ (6 giờ tới)</span>
+              ${updatedText ? `<span class="overdue-banner-meta num">${esc(updatedText)}</span>` : ''}
+            </div>
+          </div>
+          <div class="overdue-banner-actions">
+            <button type="button" class="btn btn-quiet btn-sm" data-action="refresh-overdue">Kiểm tra lại</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const severityCls = overdueCount > 0 ? 'is-alert' : 'is-warn';
+    const pills = [];
+    if (overdueCount > 0) {
+      pills.push(`<span class="badge badge-Overdue num">${overdueCount} phiếu quá hạn trả</span>`);
+    }
+    if (expiringCount > 0) {
+      pills.push(`<span class="badge badge-Pending num">${expiringCount} phiếu giữ sắp hết hạn (&le;6h)</span>`);
+    }
+
+    const groupsHtml = [];
+    if (overdueList.length > 0) {
+      groupsHtml.push(`
+        <div class="overdue-group">
+          <div class="overdue-group-head">
+            <span>Quá hạn trả sách</span>
+            <span class="badge badge-Overdue num">${overdueList.length}</span>
+          </div>
+          <div class="overdue-item-list">
+            ${overdueList.map(item => `
+              <button type="button" class="overdue-item" data-drawer-order="${esc(item.id)}" title="Nhấp để mở chi tiết phiếu #${esc(item.id.slice(0, 8))}">
+                <div class="overdue-item-main">
+                  <div class="overdue-item-title">${esc(item.bookTitle || 'Sách thư viện')}</div>
+                  <div class="overdue-item-sub">${esc(item.userName || 'Bạn đọc')} · Hạn trả <span class="num">${formatShortDate(item.dueAtUtc)}</span></div>
+                </div>
+                <div class="overdue-item-right">
+                  ${(item.renewalCount ?? 0) > 0 ? `<span class="badge badge-Renewed num">GH ${item.renewalCount}/2</span>` : ''}
+                  <span class="badge badge-Overdue num">Quá ${esc(formatDurationHours(item.hoursOverdue))}</span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    if (expiringList.length > 0) {
+      groupsHtml.push(`
+        <div class="overdue-group">
+          <div class="overdue-group-head">
+            <span>Phiếu giữ sắp hết hạn (&le;6 giờ)</span>
+            <span class="badge badge-Pending num">${expiringList.length}</span>
+          </div>
+          <div class="overdue-item-list">
+            ${expiringList.map(item => `
+              <button type="button" class="overdue-item" data-drawer-order="${esc(item.id)}" title="Nhấp để mở chi tiết phiếu #${esc(item.id.slice(0, 8))}">
+                <div class="overdue-item-main">
+                  <div class="overdue-item-title">${esc(item.bookTitle || 'Sách thư viện')}</div>
+                  <div class="overdue-item-sub">${esc(item.userName || 'Bạn đọc')} · Hạn giữ <span class="num">${formatShortDate(item.holdExpiresAtUtc)}</span></div>
+                </div>
+                <div class="overdue-item-right">
+                  <span class="badge badge-Pending num">Còn ${esc(formatDurationHours(item.hoursRemaining))}</span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    banner.className = `overdue-banner ${severityCls}`;
+    banner.innerHTML = `
+      <div class="overdue-banner-bar">
+        <div class="overdue-banner-left">
+          <div class="overdue-banner-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <div class="overdue-banner-summary">
+            <span class="overdue-banner-title">Cảnh báo hạn mượn &amp; giữ sách:</span>
+            ${pills.join('')}
+            ${updatedText ? `<span class="overdue-banner-meta num">${esc(updatedText)}</span>` : ''}
+          </div>
+        </div>
+        <div class="overdue-banner-actions">
+          <button type="button" class="btn btn-outline btn-sm" data-action="toggle-overdue-panel">
+            ${state.overdueExpanded ? 'Thu gọn' : `Xem nhanh (${totalAlerts})`}
+          </button>
+        </div>
+      </div>
+      ${state.overdueExpanded && groupsHtml.length > 0 ? `<div class="overdue-panel"><div class="overdue-panel-grid">${groupsHtml.join('')}</div></div>` : ''}
+    `;
   },
 
   async changeStatus(id, newStatus, reopenDrawer = false) {
@@ -1908,13 +2147,19 @@ const app = {
       }
 
       tbody.innerHTML = rows.map(r => {
+        const renewalCount = r.renewalCount ?? 0;
+        const renewBadge = renewalCount > 0
+          ? `<span class="badge badge-Renewed num" title="Đã gia hạn ${renewalCount}/2 lần">GH ${renewalCount}/2</span>`
+          : '';
         let deadlineCell = '<span style="color:var(--text-muted);">—</span>';
         if (r.isOverdue) {
-          deadlineCell = `<span class="badge badge-Overdue">Quá hạn · ${formatShortDate(r.dueAtUtc)}</span>`;
+          deadlineCell = `<div class="deadline-cell"><span class="badge badge-Overdue">Quá hạn · ${formatShortDate(r.dueAtUtc)}</span>${renewBadge}</div>`;
         } else if (r.status === 'Borrowed' && r.dueAtUtc) {
-          deadlineCell = `<span class="num">Trả: ${formatShortDate(r.dueAtUtc)}</span>`;
+          deadlineCell = `<div class="deadline-cell"><span class="num">Trả: ${formatShortDate(r.dueAtUtc)}</span>${renewBadge}</div>`;
         } else if (r.status === 'Reserved' && r.holdExpiresAtUtc) {
           deadlineCell = `<span class="num">Giữ: ${formatShortDate(r.holdExpiresAtUtc)}</span>`;
+        } else if (renewBadge) {
+          deadlineCell = `<div class="deadline-cell">${renewBadge}</div>`;
         }
 
         const actBtns = [];
@@ -1922,6 +2167,9 @@ const app = {
           actBtns.push(`<button class="btn btn-primary btn-sm" data-status-id="${esc(r.id)}" data-new-status="Borrowed">Giao sách</button>`);
         }
         if (r.status === 'Borrowed') {
+          if (!r.isOverdue && renewalCount < 2) {
+            actBtns.push(`<button class="btn btn-renew btn-sm" data-renew-id="${esc(r.id)}" title="Gia hạn thêm 7 ngày (${renewalCount}/2)">Gia hạn +7d</button>`);
+          }
           actBtns.push(`<button class="btn btn-outline btn-sm" data-status-id="${esc(r.id)}" data-new-status="Returned">Nhận trả</button>`);
         }
         if (r.status === 'Pending' || r.status === 'Reserved') {
@@ -1967,11 +2215,15 @@ const app = {
       setText('detailSheetTitle', `Chi tiết phiếu #${d.id.slice(0, 8)}`);
       const rejected = d.status === 'Rejected';
 
+      const renewalCount = d.renewalCount ?? 0;
       const policyBadges = [];
       if (d.isOverdue) {
         policyBadges.push(`<span class="badge badge-Overdue">Quá hạn trả (${formatTime(d.dueAtUtc)})</span>`);
       } else if (d.dueAtUtc) {
         policyBadges.push(`<span class="badge badge-Borrowed">Hạn trả: ${formatShortDate(d.dueAtUtc)}</span>`);
+      }
+      if (renewalCount > 0) {
+        policyBadges.push(`<span class="badge badge-Renewed num">Đã gia hạn ${renewalCount}/2</span>`);
       }
       if (d.holdExpiresAtUtc && d.status === 'Reserved') {
         policyBadges.push(`<span class="badge badge-Pending">Hạn giữ sách: ${formatShortDate(d.holdExpiresAtUtc)}</span>`);
@@ -1982,6 +2234,9 @@ const app = {
         actions.push(`<button class="btn btn-primary btn-sm" data-drawer-status-id="${esc(d.id)}" data-new-status="Borrowed">Giao sách (Borrowed)</button>`);
       }
       if (this.isStaff() && d.status === 'Borrowed') {
+        if (!d.isOverdue && renewalCount < 2) {
+          actions.push(`<button class="btn btn-renew btn-sm" data-drawer-renew-id="${esc(d.id)}">Gia hạn +7 ngày (${renewalCount}/2)</button>`);
+        }
         actions.push(`<button class="btn btn-outline btn-sm" data-drawer-status-id="${esc(d.id)}" data-new-status="Returned">Xác nhận trả (Returned)</button>`);
       }
       if (d.status === 'Pending' || d.status === 'Reserved') {
@@ -2449,6 +2704,7 @@ const app = {
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               ${d.isOverdue ? '<span class="badge badge-Overdue">Quá hạn trả</span>' : ''}
+              ${(d.renewalCount ?? 0) > 0 ? `<span class="badge badge-Renewed num">GH ${d.renewalCount}/2</span>` : ''}
               <span class="badge badge-${esc(d.status)}">${esc(statusText(d.status))}</span>
             </div>
           </div>
@@ -2678,7 +2934,7 @@ const app = {
         }
         if (state.activeView === 'dashboard' && this.isStaff()) await this.loadRecentActivity();
         else if (state.activeView === 'catalog') await Promise.all([this.loadBooks(), this.loadUserLoans()]);
-        else if (state.activeView === 'manage' && this.isStaff()) await this.loadAllOrders();
+        else if (state.activeView === 'manage' && this.isStaff()) await Promise.all([this.loadAllOrders(), this.loadOverdueAlerts()]);
         else if (state.activeView === 'audit' && this.isStaff()) await this.loadAuditLogs();
         else if (state.activeView === 'queues' && this.isStaff()) await this.loadPrometheusMetrics();
         else if (state.activeView === 'lookup') {
@@ -2713,7 +2969,7 @@ const app = {
         await this.syncTrackedReservation();
       }
       if (state.activeView === 'dashboard' && this.isStaff()) await this.loadRecentActivity();
-      if (state.activeView === 'manage' && this.isStaff()) await this.loadAllOrders();
+      if (state.activeView === 'manage' && this.isStaff()) await Promise.all([this.loadAllOrders(), this.loadOverdueAlerts()]);
       if (state.activeView === 'audit' && this.isStaff()) await this.loadAuditLogs();
       if (state.activeView === 'queues' && this.isStaff()) await this.loadPrometheusMetrics();
     } finally {
@@ -2829,8 +3085,28 @@ const app = {
         e.preventDefault();
         if (state.cmdOpen) this.closeSheets();
         else this.openCommandPalette();
-      } else if (e.key === 'Escape') {
-        this.closeSheets();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (this.hasOpenOverlay()) {
+          this.closeSheets();
+        } else if (document.activeElement instanceof HTMLInputElement) {
+          document.activeElement.blur();
+        }
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingTarget(e.target) || this.hasOpenOverlay()) return;
+
+      if (e.key === '/') {
+        if (this.focusActiveSearchInput()) {
+          e.preventDefault();
+        }
+      } else if (e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        this.refreshAll(true);
       }
     });
 
@@ -2869,6 +3145,8 @@ const app = {
         else if (act === 'open-member-sheet') this.openSheet('memberSheet');
         else if (act === 'focus-reader-loans') this.focusReaderLoans();
         else if (act === 'toggle-tracker') this.toggleTracker();
+        else if (act === 'toggle-overdue-panel') this.toggleOverduePanel();
+        else if (act === 'refresh-overdue') this.runWithButtonLock(actionEl, () => this.loadOverdueAlerts());
         else if (act === 'tracker-inspect' && state.tracker.id) this.openReservationDrawer(state.tracker.id);
         else if (act === 'export-reservations') this.exportCsv('reservations');
         else if (act === 'export-audit') this.exportCsv('audit');
@@ -2977,6 +3255,19 @@ const app = {
       const drawerStatusBtn = target.closest('[data-drawer-status-id]');
       if (drawerStatusBtn) {
         this.changeStatus(drawerStatusBtn.getAttribute('data-drawer-status-id'), drawerStatusBtn.getAttribute('data-new-status'), true);
+        return;
+      }
+
+      const renewBtn = target.closest('[data-renew-id]');
+      if (renewBtn) {
+        e.stopPropagation();
+        this.runWithButtonLock(renewBtn, () => this.renewLoan(renewBtn.getAttribute('data-renew-id'), false));
+        return;
+      }
+
+      const drawerRenewBtn = target.closest('[data-drawer-renew-id]');
+      if (drawerRenewBtn) {
+        this.runWithButtonLock(drawerRenewBtn, () => this.renewLoan(drawerRenewBtn.getAttribute('data-drawer-renew-id'), true));
         return;
       }
 

@@ -44,12 +44,14 @@ while (true)
     Console.WriteLine("  7. Giao/Trả sách [Thủ thư] hoặc Hủy đơn đặt mượn           (PUT /status, POST /cancel)");
     Console.WriteLine("  8. Kiểm tra Health Check, Hàng đợi RabbitMQ & Thống kê     (GET /health, /queues, /stats)");
     Console.WriteLine("  9. Mô phỏng Đặt mượn Đồng thời — Chống Overbooking         (Burst Concurrency Test)");
-    Console.WriteLine(" 10. Đăng nhập / Đăng xuất Thủ thư                           (POST /auth/login)");
+    Console.WriteLine(" 10. Đăng nhập / Đăng xuất Thủ thư                           (POST /auth/login, /auth/logout)");
     Console.WriteLine(" 11. Phát lại gói tin từ Dead Letter Queue [Thủ thư]         (POST /diagnostics/replay-dlq)");
     Console.WriteLine(" 12. Thống kê hiệu năng (P95) & trạng thái Outbox            (GET /metrics/summary, /queues)");
     Console.WriteLine(" 13. Kiểm thử chống gửi trùng (Idempotency-Key, gửi 2 lần)   (POST /reservations)");
+    Console.WriteLine(" 14. Gia hạn phiếu đang mượn (+7 ngày) [Thủ thư]             (POST /reservations/{id}/renew)");
+    Console.WriteLine(" 15. Báo cáo phiếu quá hạn & sắp hết hạn giữ [Thủ thư]       (GET /reservations/overdue)");
     Console.WriteLine("  0. Thoát");
-    Console.Write("Chọn thao tác [0-13]: ");
+    Console.Write("Chọn thao tác [0-15]: ");
 
     var rawChoice = Console.ReadLine();
     if (rawChoice is null)
@@ -78,8 +80,10 @@ while (true)
             case "11": await ReplayDeadLetterQueueAsync(); break;
             case "12": await ShowMetricsAndOutboxAsync(); break;
             case "13": await RunIdempotencyReplayDemoAsync(); break;
+            case "14": await RenewReservationAsync(); break;
+            case "15": await ShowOverdueReportAsync(); break;
             default:
-                Console.WriteLine("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 13.");
+                Console.WriteLine("Lựa chọn không hợp lệ, vui lòng nhập từ 0 đến 15.");
                 break;
         }
     }
@@ -397,6 +401,7 @@ async Task LookupReservationAsync()
         ("Hạn giữ sách", FormatUtc(detail.HoldExpiresAtUtc)),
         ("Nhận sách", FormatUtc(detail.BorrowedAt)),
         ("Hạn trả sách", FormatUtc(detail.DueAtUtc)),
+        ("Số lần gia hạn", $"{detail.RenewalCount}/2"),
         ("Trả sách", FormatUtc(detail.ReturnedAt))
     ]);
 
@@ -733,11 +738,38 @@ async Task ManageStaffAuthAsync()
     if (!string.IsNullOrEmpty(staffToken))
     {
         var logout = ReadPrompt($"Đang đăng nhập với tài khoản '{staffUser}'. Bạn muốn đăng xuất? [y/N]: ");
+        if (logout is null) return;
         if (string.Equals(logout, "y", StringComparison.OrdinalIgnoreCase))
         {
+            string? serverMessage = null;
+            try
+            {
+                using var logoutReq = CreateRequest(HttpMethod.Post, "/auth/logout", includeAuth: true);
+                using var logoutRes = await httpClient.SendAsync(logoutReq);
+                if (logoutRes.IsSuccessStatusCode)
+                {
+                    var logoutDto = await logoutRes.Content.ReadFromJsonAsync<StaffLogoutResponse>(jsonOptions);
+                    serverMessage = logoutDto?.Message;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // Vẫn xóa phiên cục bộ nếu API tạm gián đoạn.
+            }
+            catch (TaskCanceledException)
+            {
+                // Vẫn xóa phiên cục bộ nếu yêu cầu đăng xuất quá thời gian chờ.
+            }
+            catch (JsonException)
+            {
+                // Bỏ qua nếu phản hồi đăng xuất không có thân JSON chuẩn.
+            }
+
             staffToken = null;
             staffUser = null;
-            WriteSuccess("Đã đăng xuất phiên Thủ thư.");
+            WriteSuccess(string.IsNullOrWhiteSpace(serverMessage)
+                ? "Đã đăng xuất phiên Thủ thư."
+                : $"[THÀNH CÔNG] {serverMessage}");
         }
         return;
     }
@@ -898,6 +930,138 @@ async Task RunIdempotencyReplayDemoAsync()
             ? "THÀNH CÔNG — Trả lại đúng cùng 1 Reservation ID, không tạo đơn trùng!"
             : "CẢNH BÁO — Hai Reservation ID không khớp!")
     ]);
+}
+
+async Task RenewReservationAsync()
+{
+    var idInput = ReadPrompt("Nhập Reservation ID cần gia hạn (GUID): ");
+    if (idInput is null) return;
+    if (!Guid.TryParse(idInput, out var resId))
+    {
+        Console.WriteLine("GUID không hợp lệ!");
+        return;
+    }
+
+    var daysInput = ReadPrompt("Số ngày gia hạn thêm [1-14, Enter = 7]: ");
+    if (daysInput is null) return;
+    var extraDays = 7;
+    if (!string.IsNullOrWhiteSpace(daysInput))
+    {
+        if (!int.TryParse(daysInput, out extraDays) || extraDays is < 1 or > 14)
+        {
+            WriteError("Số ngày gia hạn phải là số nguyên từ 1 đến 14.");
+            return;
+        }
+    }
+
+    using var req = CreateRequest(
+        HttpMethod.Post,
+        $"/reservations/{resId}/renew",
+        new { ExtraDays = extraDays },
+        includeAuth: true);
+    using var res = await httpClient.SendAsync(req);
+
+    if (await HandleRateLimitOrUnauthorizedAsync(res)) return;
+
+    if (!res.IsSuccessStatusCode)
+    {
+        WriteError(await ReadErrorMessageAsync(res, "Không thể gia hạn phiếu mượn"));
+        return;
+    }
+
+    var renewed = await res.Content.ReadFromJsonAsync<RenewReservationResponseDto>(jsonOptions);
+    if (renewed is null)
+    {
+        WriteSuccess("[THÀNH CÔNG] Đã gia hạn phiếu mượn.");
+        return;
+    }
+
+    WriteSuccess($"[THÀNH CÔNG] {renewed.Message ?? $"Đã gia hạn thêm {extraDays} ngày."}");
+    PrintKeyValueBox($"KẾT QUẢ GIA HẠN #{renewed.Id.ToString()[..8]}", [
+        ("Mã phiếu", renewed.Id.ToString()),
+        ("Trạng thái", renewed.Status),
+        ("Hạn trả mới", FormatUtc(renewed.DueAtUtc)),
+        ("Số lần gia hạn", $"{renewed.RenewalCount}/{renewed.MaxRenewals}")
+    ]);
+}
+
+async Task ShowOverdueReportAsync()
+{
+    var hoursInput = ReadPrompt("Cảnh báo phiếu giữ sắp hết hạn trong bao nhiêu giờ? [1-48, Enter = 6]: ");
+    if (hoursInput is null) return;
+    var expiringWithinHours = 6;
+    if (!string.IsNullOrWhiteSpace(hoursInput))
+    {
+        if (!int.TryParse(hoursInput, out expiringWithinHours) || expiringWithinHours is < 1 or > 48)
+        {
+            WriteError("Số giờ cảnh báo phải là số nguyên từ 1 đến 48.");
+            return;
+        }
+    }
+
+    using var req = CreateRequest(
+        HttpMethod.Get,
+        $"/reservations/overdue?expiringWithinHours={expiringWithinHours}",
+        includeAuth: true);
+    using var res = await httpClient.SendAsync(req);
+
+    if (await HandleRateLimitOrUnauthorizedAsync(res)) return;
+
+    if (!res.IsSuccessStatusCode)
+    {
+        WriteError(await ReadErrorMessageAsync(res, "Không lấy được báo cáo quá hạn"));
+        return;
+    }
+
+    var report = await res.Content.ReadFromJsonAsync<OverdueSummaryResponseDto>(jsonOptions);
+    if (report is null)
+    {
+        WriteError("Không đọc được dữ liệu báo cáo quá hạn từ API.");
+        return;
+    }
+
+    PrintKeyValueBox("BÁO CÁO QUÁ HẠN & SẮP HẾT HẠN GIỮ", [
+        ("Thời điểm thống kê", FormatUtc(report.GeneratedAtUtc)),
+        ("Phiếu quá hạn trả", $"{report.OverdueCount} phiếu"),
+        ($"Sắp hết hạn giữ (≤{expiringWithinHours}g)", $"{report.ExpiringSoonCount} phiếu")
+    ]);
+
+    if (report.OverdueCount == 0 && report.ExpiringSoonCount == 0)
+    {
+        WriteSuccess("Hiện không có phiếu quá hạn trả hoặc phiếu giữ sắp hết hạn.");
+        return;
+    }
+
+    if (report.OverdueReservations is { Count: > 0 })
+    {
+        PrintBoxTable(
+            $"PHIẾU QUÁ HẠN TRẢ ({report.OverdueReservations.Count})",
+            [("Mã phiếu", 10), ("Nhan đề sách", 28), ("Bạn đọc", 20), ("Hạn trả (UTC)", 16), ("Quá hạn", 10), ("GH", 5)],
+            report.OverdueReservations.Select(o => new[]
+            {
+                o.Id.ToString()[..8],
+                Truncate(o.BookTitle, 28),
+                Truncate(o.UserName, 20),
+                o.DueAtUtc.HasValue ? $"{o.DueAtUtc:dd/MM HH:mm} UTC" : "—",
+                $"{o.HoursOverdue:F1}g",
+                $"{o.RenewalCount}/2"
+            }).ToList());
+    }
+
+    if (report.ExpiringSoonHolds is { Count: > 0 })
+    {
+        PrintBoxTable(
+            $"PHIẾU GIỮ SẮP HẾT HẠN TRONG {expiringWithinHours} GIỜ ({report.ExpiringSoonHolds.Count})",
+            [("Mã phiếu", 10), ("Nhan đề sách", 30), ("Bạn đọc", 22), ("Hạn giữ (UTC)", 16), ("Còn lại", 10)],
+            report.ExpiringSoonHolds.Select(h => new[]
+            {
+                h.Id.ToString()[..8],
+                Truncate(h.BookTitle, 30),
+                Truncate(h.UserName, 22),
+                h.HoldExpiresAtUtc.HasValue ? $"{h.HoldExpiresAtUtc:dd/MM HH:mm} UTC" : "—",
+                $"{h.HoursRemaining:F1}g"
+            }).ToList());
+    }
 }
 
 void PrintBanner(string apiUrl)

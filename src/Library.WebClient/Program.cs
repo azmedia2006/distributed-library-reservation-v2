@@ -139,6 +139,9 @@ api.MapPost("/auth/login", (HttpContext ctx, ApiProxyService proxy) =>
 api.MapGet("/auth/me", (HttpContext ctx, ApiProxyService proxy) =>
     proxy.ForwardGetAsync(ctx, "/auth/me"));
 
+api.MapPost("/auth/logout", (HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/auth/logout"));
+
 api.MapGet("/audit-logs", (HttpContext ctx, ApiProxyService proxy, string? service, string? search, int? limit, int? page, int? pageSize) =>
 {
     List<string> qs = [];
@@ -207,6 +210,14 @@ api.MapGet("/reservations/export.csv", (HttpContext ctx, ApiProxyService proxy, 
     return proxy.ForwardGetAsync(ctx, path);
 });
 
+api.MapGet("/reservations/overdue", (HttpContext ctx, ApiProxyService proxy, int? expiringWithinHours) =>
+{
+    var path = expiringWithinHours.HasValue
+        ? $"/reservations/overdue?expiringWithinHours={expiringWithinHours.Value}"
+        : "/reservations/overdue";
+    return proxy.ForwardGetAsync(ctx, path);
+});
+
 api.MapPost("/reservations", (HttpContext ctx, ApiProxyService proxy) =>
     proxy.ForwardBodyAsync(ctx, HttpMethod.Post, "/reservations"));
 
@@ -227,6 +238,9 @@ api.MapPut("/reservations/{id:guid}/status", (Guid id, HttpContext ctx, ApiProxy
 
 api.MapPost("/reservations/{id:guid}/cancel", (Guid id, HttpContext ctx, ApiProxyService proxy) =>
     proxy.ForwardBodyAsync(ctx, HttpMethod.Post, $"/reservations/{id}/cancel"));
+
+api.MapPost("/reservations/{id:guid}/renew", (Guid id, HttpContext ctx, ApiProxyService proxy) =>
+    proxy.ForwardBodyAsync(ctx, HttpMethod.Post, $"/reservations/{id}/renew"));
 
 api.MapPost("/diagnostics/republish/{reservationId:guid}", (Guid reservationId, HttpContext ctx, ApiProxyService proxy) =>
     proxy.ForwardBodyAsync(ctx, HttpMethod.Post, $"/diagnostics/republish/{reservationId}"));
