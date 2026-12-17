@@ -38,7 +38,7 @@ public sealed class ObservabilityAndSecurityMiddleware(RequestDelegate next, Lib
                 var statusCode = context.Response.StatusCode;
                 var isClientAborted = context.RequestAborted.IsCancellationRequested || statusCode == 499;
                 var isError = !isClientAborted && statusCode >= StatusCodes.Status500InternalServerError;
-                _metrics.RecordRequest(elapsedMs, isError);
+                _metrics.RecordRequest(elapsedMs, isError, statusCode);
             }
         }
     }

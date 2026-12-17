@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text;
@@ -17,7 +18,9 @@ public sealed record MetricsSummaryDto(
     long RabbitmqPublishFailed,
     int OutboxPending,
     int OutboxFailed,
-    DateTime TimestampUtc);
+    DateTime TimestampUtc,
+    double WorkingSetMb,
+    IReadOnlyDictionary<string, long> ResponsesByStatusClass);
 
 public sealed class LibraryMetrics : IDisposable
 {
@@ -29,6 +32,7 @@ public sealed class LibraryMetrics : IDisposable
     private readonly Meter _meter = new(MeterName, "3.0.0");
     private readonly Counter<long> _httpRequestsCounter;
     private readonly Counter<long> _httpErrorsCounter;
+    private readonly Counter<long> _httpResponsesByStatusClassCounter;
     private readonly Histogram<double> _httpRequestDurationMs;
     private readonly Counter<long> _reservationsCreatedCounter;
     private readonly Counter<long> _idempotencyReplaysCounter;
@@ -43,6 +47,10 @@ public sealed class LibraryMetrics : IDisposable
 
     private long _totalRequests;
     private long _errorRequests;
+    private long _responses2xx;
+    private long _responses3xx;
+    private long _responses4xx;
+    private long _responses5xx;
     private long _activeSseConnections;
     private long _reservationsCreated;
     private long _idempotencyReplays;
@@ -53,6 +61,7 @@ public sealed class LibraryMetrics : IDisposable
     {
         _httpRequestsCounter = _meter.CreateCounter<long>("library_http_requests_total", "requests", "Total HTTP requests processed by Library.API.");
         _httpErrorsCounter = _meter.CreateCounter<long>("library_http_errors_total", "requests", "Total HTTP 5xx error responses.");
+        _httpResponsesByStatusClassCounter = _meter.CreateCounter<long>("library_http_responses_total", "requests", "Total HTTP responses grouped by status class (2xx, 3xx, 4xx, 5xx).");
         _httpRequestDurationMs = _meter.CreateHistogram<double>("library_http_request_duration_ms", "ms", "HTTP request execution latency in milliseconds.");
         _reservationsCreatedCounter = _meter.CreateCounter<long>("library_reservations_created_total", "reservations", "Total reservations accepted by Library.API.");
         _idempotencyReplaysCounter = _meter.CreateCounter<long>("library_idempotency_replays_total", "requests", "Total idempotent replay hits via Idempotency-Key.");
@@ -61,12 +70,37 @@ public sealed class LibraryMetrics : IDisposable
         _activeSseConnectionsCounter = _meter.CreateUpDownCounter<long>("library_sse_connections_active", "connections", "Active real-time SSE client streams.");
     }
 
-    public void RecordRequest(double latencyMs, bool isError)
+    public void RecordRequest(double latencyMs, bool isError) =>
+        RecordRequest(latencyMs, isError, isError ? 500 : 200);
+
+    public void RecordRequest(double latencyMs, bool isError, int statusCode)
     {
         var safeLatency = Math.Max(0, latencyMs);
         Interlocked.Increment(ref _totalRequests);
         _httpRequestsCounter.Add(1);
         _httpRequestDurationMs.Record(safeLatency);
+
+        var statusClass = ClassifyStatusCode(statusCode, isError);
+        switch (statusClass)
+        {
+            case "2xx":
+                Interlocked.Increment(ref _responses2xx);
+                break;
+            case "3xx":
+                Interlocked.Increment(ref _responses3xx);
+                break;
+            case "4xx":
+                Interlocked.Increment(ref _responses4xx);
+                break;
+            case "5xx":
+                Interlocked.Increment(ref _responses5xx);
+                break;
+        }
+
+        if (statusClass is not null)
+        {
+            _httpResponsesByStatusClassCounter.Add(1, new KeyValuePair<string, object?>("status_class", statusClass));
+        }
 
         if (isError)
         {
@@ -125,30 +159,16 @@ public sealed class LibraryMetrics : IDisposable
 
     public MetricsSummaryDto GetSummary(int outboxPending, int outboxFailed)
     {
-        var (avgMs, p95Ms) = ComputeLatencyPercentiles();
-        var uptime = Math.Max(0, (long)(DateTimeOffset.UtcNow - _startedAtUtc).TotalSeconds);
-
-        return new MetricsSummaryDto(
-            UptimeSeconds: uptime,
-            TotalRequests: Interlocked.Read(ref _totalRequests),
-            ErrorRequests: Interlocked.Read(ref _errorRequests),
-            AverageLatencyMs: avgMs,
-            P95LatencyMs: p95Ms,
-            ActiveSseConnections: Math.Max(0, Interlocked.Read(ref _activeSseConnections)),
-            ReservationsCreated: Interlocked.Read(ref _reservationsCreated),
-            IdempotencyReplays: Interlocked.Read(ref _idempotencyReplays),
-            RabbitmqPublishSucceeded: Interlocked.Read(ref _rabbitmqPublishSucceeded),
-            RabbitmqPublishFailed: Interlocked.Read(ref _rabbitmqPublishFailed),
-            OutboxPending: outboxPending,
-            OutboxFailed: outboxFailed,
-            TimestampUtc: DateTime.UtcNow);
+        var runtime = CaptureRuntimeMetrics();
+        return BuildSummary(outboxPending, outboxFailed, runtime);
     }
 
     public string RenderPrometheusText(int outboxPending, int outboxFailed, bool dbConnected, bool mqConnected)
     {
-        var s = GetSummary(outboxPending, outboxFailed);
+        var runtime = CaptureRuntimeMetrics();
+        var s = BuildSummary(outboxPending, outboxFailed, runtime);
         var inv = CultureInfo.InvariantCulture;
-        var sb = new StringBuilder(1024);
+        var sb = new StringBuilder(2048);
 
         sb.AppendLine("# HELP library_uptime_seconds Process uptime in seconds.");
         sb.AppendLine("# TYPE library_uptime_seconds gauge");
@@ -161,6 +181,13 @@ public sealed class LibraryMetrics : IDisposable
         sb.AppendLine("# HELP library_http_errors_total Total HTTP 5xx error responses.");
         sb.AppendLine("# TYPE library_http_errors_total counter");
         sb.AppendLine(string.Create(inv, $"library_http_errors_total {s.ErrorRequests}"));
+
+        sb.AppendLine("# HELP library_http_responses_total Total HTTP responses by status class.");
+        sb.AppendLine("# TYPE library_http_responses_total counter");
+        sb.AppendLine(string.Create(inv, $"library_http_responses_total{{status_class=\"2xx\"}} {s.ResponsesByStatusClass["2xx"]}"));
+        sb.AppendLine(string.Create(inv, $"library_http_responses_total{{status_class=\"3xx\"}} {s.ResponsesByStatusClass["3xx"]}"));
+        sb.AppendLine(string.Create(inv, $"library_http_responses_total{{status_class=\"4xx\"}} {s.ResponsesByStatusClass["4xx"]}"));
+        sb.AppendLine(string.Create(inv, $"library_http_responses_total{{status_class=\"5xx\"}} {s.ResponsesByStatusClass["5xx"]}"));
 
         sb.AppendLine("# HELP library_http_latency_average_ms Rolling average HTTP latency in milliseconds.");
         sb.AppendLine("# TYPE library_http_latency_average_ms gauge");
@@ -203,8 +230,89 @@ public sealed class LibraryMetrics : IDisposable
         sb.AppendLine(string.Create(inv, $"library_dependency_up{{dependency=\"database\"}} {(dbConnected ? 1 : 0)}"));
         sb.AppendLine(string.Create(inv, $"library_dependency_up{{dependency=\"rabbitmq\"}} {(mqConnected ? 1 : 0)}"));
 
+        sb.AppendLine("# HELP library_process_working_set_bytes Process working set memory in bytes.");
+        sb.AppendLine("# TYPE library_process_working_set_bytes gauge");
+        sb.AppendLine(string.Create(inv, $"library_process_working_set_bytes {runtime.WorkingSetBytes}"));
+
+        sb.AppendLine("# HELP library_process_gc_heap_bytes Managed .NET GC heap memory in bytes.");
+        sb.AppendLine("# TYPE library_process_gc_heap_bytes gauge");
+        sb.AppendLine(string.Create(inv, $"library_process_gc_heap_bytes {runtime.GcHeapBytes}"));
+
+        sb.AppendLine("# HELP library_process_threads_count Active OS threads in the process.");
+        sb.AppendLine("# TYPE library_process_threads_count gauge");
+        sb.AppendLine(string.Create(inv, $"library_process_threads_count {runtime.ThreadsCount}"));
+
         return sb.ToString();
     }
+
+    private MetricsSummaryDto BuildSummary(int outboxPending, int outboxFailed, RuntimeMetricsSnapshot runtime)
+    {
+        var (avgMs, p95Ms) = ComputeLatencyPercentiles();
+        var uptime = Math.Max(0, (long)(DateTimeOffset.UtcNow - _startedAtUtc).TotalSeconds);
+        var workingSetMb = Math.Round(runtime.WorkingSetBytes / (1024.0 * 1024.0), 2);
+        var responsesByStatusClass = new Dictionary<string, long>(4, StringComparer.Ordinal)
+        {
+            ["2xx"] = Interlocked.Read(ref _responses2xx),
+            ["3xx"] = Interlocked.Read(ref _responses3xx),
+            ["4xx"] = Interlocked.Read(ref _responses4xx),
+            ["5xx"] = Interlocked.Read(ref _responses5xx)
+        };
+
+        return new MetricsSummaryDto(
+            UptimeSeconds: uptime,
+            TotalRequests: Interlocked.Read(ref _totalRequests),
+            ErrorRequests: Interlocked.Read(ref _errorRequests),
+            AverageLatencyMs: avgMs,
+            P95LatencyMs: p95Ms,
+            ActiveSseConnections: Math.Max(0, Interlocked.Read(ref _activeSseConnections)),
+            ReservationsCreated: Interlocked.Read(ref _reservationsCreated),
+            IdempotencyReplays: Interlocked.Read(ref _idempotencyReplays),
+            RabbitmqPublishSucceeded: Interlocked.Read(ref _rabbitmqPublishSucceeded),
+            RabbitmqPublishFailed: Interlocked.Read(ref _rabbitmqPublishFailed),
+            OutboxPending: outboxPending,
+            OutboxFailed: outboxFailed,
+            TimestampUtc: DateTime.UtcNow,
+            WorkingSetMb: workingSetMb,
+            ResponsesByStatusClass: responsesByStatusClass);
+    }
+
+    private static string? ClassifyStatusCode(int statusCode, bool isError) => statusCode switch
+    {
+        >= 200 and < 300 => "2xx",
+        >= 300 and < 400 => "3xx",
+        >= 400 and < 500 => "4xx",
+        >= 500 and < 600 => "5xx",
+        _ => isError ? "5xx" : null
+    };
+
+    private static RuntimeMetricsSnapshot CaptureRuntimeMetrics()
+    {
+        var workingSetBytes = Math.Max(0L, Environment.WorkingSet);
+        var gcHeapBytes = Math.Max(0L, GC.GetTotalMemory(forceFullCollection: false));
+        var threadsCount = Math.Max(1, ThreadPool.ThreadCount);
+
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            if (process.WorkingSet64 > 0)
+            {
+                workingSetBytes = process.WorkingSet64;
+            }
+
+            if (process.Threads.Count > 0)
+            {
+                threadsCount = process.Threads.Count;
+            }
+        }
+        catch
+        {
+            // Fall back to Environment.WorkingSet and ThreadPool.ThreadCount in restricted environments.
+        }
+
+        return new RuntimeMetricsSnapshot(workingSetBytes, gcHeapBytes, threadsCount);
+    }
+
+    private readonly record struct RuntimeMetricsSnapshot(long WorkingSetBytes, long GcHeapBytes, int ThreadsCount);
 
     private (double AverageMs, double P95Ms) ComputeLatencyPercentiles()
     {
