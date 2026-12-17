@@ -1,5 +1,8 @@
 using Library.API.Contracts;
+using Library.API.Realtime;
 using Library.API.Security;
+using Library.Domain;
+using Library.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Library.API.Endpoints;
@@ -60,6 +63,51 @@ public static class AuthEndpoints
         })
         .WithName("GetCurrentStaff")
         .WithSummary("Kiểm tra hiệu lực Bearer Token Thủ thư hiện tại");
+
+        group.MapPost("/logout", async (
+            HttpContext ctx,
+            StaffTokenService tokenService,
+            LibraryDbContext db,
+            LibraryEventBus eventBus,
+            CancellationToken ct) =>
+        {
+            var username = ctx.Items[RequireLibrarianEndpointFilter.StaffUsernameItemKey]?.ToString()
+                ?? tokenService.ConfiguredUsername;
+
+            if (!tokenService.RevokeRequest(ctx, out var revokedAtOffset))
+            {
+                return ApiResponses.Problem(
+                    ctx,
+                    StatusCodes.Status401Unauthorized,
+                    "Phiên đăng nhập không hợp lệ",
+                    "Phiên đăng nhập thủ thư không hợp lệ hoặc đã bị thu hồi trước đó.");
+            }
+
+            var revokedAtUtc = revokedAtOffset.UtcDateTime;
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                CorrelationId = ApiResponses.GetCorrelationId(ctx),
+                ServiceName = "Library.API",
+                EventType = "StaffLoggedOut",
+                Message = AuditMessageHelper.ClampMessage(
+                    $"Thủ thư '{username}' đã đăng xuất và thu hồi phiên làm việc."),
+                CreatedAt = revokedAtUtc
+            });
+
+            await db.SaveChangesAsync(ct);
+            eventBus.NotifyLocalChange();
+
+            return Results.Ok(new
+            {
+                message = "Đã đăng xuất và thu hồi phiên làm việc thành công.",
+                revokedAtUtc,
+                username
+            });
+        })
+        .AddEndpointFilter<RequireLibrarianEndpointFilter>()
+        .WithName("StaffLogout")
+        .WithSummary("Đăng xuất tài khoản Thủ thư và thu hồi ngay Bearer Token hiện tại");
 
         return app;
     }
