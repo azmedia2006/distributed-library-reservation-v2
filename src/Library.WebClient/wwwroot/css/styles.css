@@ -214,36 +214,64 @@ code, .mono {
 }
 
 .brand-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #0f1222;
   color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.12);
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  box-shadow: 0 6px 14px -3px rgba(37, 99, 235, 0.42);
+  box-shadow: 0 1px 2px rgba(15, 18, 34, 0.08);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.brand-mark:hover .brand-logo,
+.login-brand:hover .brand-logo {
+  background: #1c223a;
+}
+
+[data-theme="dark"] .brand-logo {
+  background: #f8fafc;
+  color: #0f1222;
+  border-color: rgba(248, 250, 252, 0.22);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="dark"] .brand-mark:hover .brand-logo,
+[data-theme="dark"] .login-brand:hover .brand-logo {
+  background: #ffffff;
 }
 
 .brand-info {
   min-width: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .brand-name {
-  font-weight: 700;
-  font-size: 14.5px;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 17.5px;
   letter-spacing: -0.02em;
+  line-height: 1.15;
   white-space: nowrap;
   color: var(--sidebar-text-strong);
 }
 
 .brand-sub {
+  font-family: var(--font-sans);
   font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
   color: var(--sidebar-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  margin-top: 1px;
 }
 
 .icon-btn-dark,
@@ -372,9 +400,9 @@ code, .mono {
   left: 3px;
   top: 9px;
   bottom: 9px;
-  width: 4px;
+  width: 3px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, #2563eb 0%, #4f46e5 100%);
+  background: var(--sidebar-active-text);
 }
 
 .nav-label {
@@ -3005,15 +3033,21 @@ textarea.text-input {
 }
 
 .login-emblem {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 10px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(79, 70, 229, 0.16) 100%);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
   display: grid;
   place-items: center;
+  box-shadow: 0 1px 2px rgba(15, 18, 34, 0.05);
+}
+
+.login-emblem svg {
+  width: 20px;
+  height: 20px;
 }
 
 .login-target-badge {
@@ -3161,7 +3195,7 @@ textarea.text-input {
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
+  height: 2px;
   z-index: 140;
   pointer-events: none;
   opacity: 0;
@@ -3175,10 +3209,13 @@ textarea.text-input {
 .top-loader-bar {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #2563eb 0%, #6366f1 55%, #38bdf8 100%);
-  box-shadow: 0 0 12px rgba(37, 99, 235, 0.55);
+  background: #0f1222;
   border-radius: 0 999px 999px 0;
   transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] .top-loader-bar {
+  background: #f8fafc;
 }
 
 .top-loader.is-active .top-loader-bar {
@@ -3199,9 +3236,8 @@ textarea.text-input {
   display: grid;
   place-items: center;
   background-color: var(--bg-app);
-  background-image:
-    radial-gradient(520px circle at 50% 38%, rgba(37, 99, 235, 0.12), transparent 64%),
-    radial-gradient(420px circle at 68% 66%, rgba(99, 102, 241, 0.08), transparent 62%);
+  background-image: radial-gradient(rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
   opacity: 1;
   visibility: visible;
   transform: scale(1);
@@ -3209,9 +3245,8 @@ textarea.text-input {
 }
 
 [data-theme="dark"] .page-preloader {
-  background-image:
-    radial-gradient(520px circle at 50% 38%, rgba(59, 130, 246, 0.16), transparent 64%),
-    radial-gradient(420px circle at 68% 66%, rgba(99, 102, 241, 0.12), transparent 62%);
+  background-image: radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 .page-preloader.is-hidden {
@@ -3232,8 +3267,8 @@ textarea.text-input {
 
 .preloader-orbit {
   position: relative;
-  width: 78px;
-  height: 78px;
+  width: 74px;
+  height: 74px;
   display: grid;
   place-items: center;
   margin-bottom: 4px;
@@ -3243,53 +3278,75 @@ textarea.text-input {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2.5px solid var(--accent-soft);
-  border-top-color: var(--accent);
-  border-right-color: var(--indigo);
-  animation: libSpin 0.9s cubic-bezier(0.55, 0.25, 0.45, 0.75) infinite;
+  border: 1.5px solid rgba(15, 23, 42, 0.12);
+  border-top-color: #0f1222;
+  animation: libSpin 0.95s cubic-bezier(0.55, 0.25, 0.45, 0.75) infinite;
+}
+
+[data-theme="dark"] .preloader-ring {
+  border-color: rgba(248, 250, 252, 0.14);
+  border-top-color: #f8fafc;
 }
 
 .preloader-logo {
-  width: 54px;
-  height: 54px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  background: #0f1222;
   color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.12);
   display: grid;
   place-items: center;
-  box-shadow: 0 12px 28px -6px rgba(37, 99, 235, 0.48);
-  animation: preloaderPulse 1.8s ease-in-out infinite;
+  box-shadow: 0 4px 14px -4px rgba(15, 18, 34, 0.2);
+  animation: preloaderPulse 2s ease-in-out infinite;
+}
+
+[data-theme="dark"] .preloader-logo {
+  background: #f8fafc;
+  color: #0f1222;
+  border-color: rgba(248, 250, 252, 0.22);
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.45);
 }
 
 .preloader-title {
-  font-size: 16px;
-  font-weight: 750;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
   letter-spacing: -0.02em;
+  line-height: 1.15;
   color: var(--text-primary);
 }
 
 .preloader-sub {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .preloader-track {
-  width: 170px;
-  height: 4px;
+  width: 156px;
+  height: 2.5px;
   margin-top: 4px;
   border-radius: var(--radius-pill);
-  background: var(--bg-hover);
+  background: rgba(15, 23, 42, 0.1);
   overflow: hidden;
   position: relative;
+}
+
+[data-theme="dark"] .preloader-track {
+  background: rgba(248, 250, 252, 0.12);
 }
 
 .preloader-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  width: 42%;
+  width: 38%;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, #2563eb 0%, #6366f1 60%, #38bdf8 100%);
+  background: #0f1222;
   animation: preloaderSlide 1.15s ease-in-out infinite;
+}
+
+[data-theme="dark"] .preloader-fill {
+  background: #f8fafc;
 }
 
 .btn.is-loading {
