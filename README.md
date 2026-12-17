@@ -41,6 +41,12 @@ Hệ thống tách toàn bộ luồng đặt mượn sách ra khỏi yêu cầu 
 
 ## 1. Giao diện thực tế
 
+### Giao diện Sáng Editorial mới (Hero Diamond Hub động, cURL sống & Endpoint Reference)
+Cổng Bạn đọc (`http://localhost:8088`) và trang `/login` sử dụng giao diện sáng editorial (**Newsreader Serif** + **Inter** + **JetBrains Mono**, nền sứ lưới chấm, nút obsidian pill) gồm:
+- **Hero Showcase & Sơ đồ Diamond Hub động:** 8 hạt dữ liệu (`<animateMotion>`) + vệt năng lượng chạy liên tục dọc 8 đường cong Bezier qua 4 khối thoi trung tâm (`API · OUTBOX · BROKER · WORKER`) tới `PostgreSQL`, `Atomic SQL`, `Retry & DLQ`, `Prometheus`.
+- **Dải KPI trực tiếp & 4 thẻ quy trình viền màu (`01`–`04`)** minh họa luồng xử lý bất đồng bộ.
+- **Terminal cURL sống & Danh mục Endpoint/Protocols tương tác (`01`–`04`):** bấm vào từng đầu sách để tự điền `bookId`/`userId` thật vào lệnh `curl` và sao chép một chạm.
+
 ### Màn hình Tổng quan & Sơ đồ luồng phân tán trực tiếp (SSE)
 ![Màn hình Tổng quan - Giao diện Sáng](./docs/assets/ui-overview-light.png)
 
@@ -117,7 +123,7 @@ sequenceDiagram
 
 | Dịch vụ | Cổng Host (mặc định) | Cổng nội bộ | Vai trò |
 | :--- | :---: | :---: | :--- |
-| `web-client` | `${WEB_PORT:-8088}` | `8080` | Giao diện Web tách 2 khu vực (2 màn hình Bạn đọc công khai + 6 màn hình Thủ thư khóa đăng nhập), hỗ trợ đăng xuất máy chủ, gia hạn mượn, thanh cảnh báo quá hạn/sắp hết hạn, phím tắt (`/`, `Escape`, `r`) và reverse proxy `/api/*` |
+| `web-client` | `${WEB_PORT:-8088}` | `8080` | Giao diện Web sáng editorial (Hero Diamond Hub động, Terminal cURL sống, Endpoint Reference, tách 2 màn hình Bạn đọc công khai + 6 màn hình Thủ thư khóa đăng nhập), hỗ trợ đăng xuất máy chủ, gia hạn mượn, cảnh báo quá hạn, phím tắt (`/`, `Escape`, `r`) và reverse proxy `/api/*` |
 | `console-client` *(profile `cli`)* | Interactive | — | Ứng dụng dòng lệnh **15 chức năng** (`--no-deps`), bổ sung gia hạn mượn, báo cáo quá hạn và đăng xuất thu hồi phiên |
 | `library-api` | `${API_PORT:-5005}` | `5000` | ASP.NET Core Minimal API (**30 endpoints**), Swagger UI, SSE, Metrics mở rộng |
 | `reservation-worker` | Nền | — | Consumer RabbitMQ (`prefetch = 1`), Atomic SQL, Outbox Relay, quét hết hạn giữ |
