@@ -337,5 +337,3 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 | [HUONG-DAN-CHUNG.md](./HUONG-DAN-CHUNG.md) | Quy định kỹ thuật chung, cấu trúc nộp bài và các điểm cộng mở rộng |
 | [BAO-CAO-BAI-TAP-LON.md](./BAO-CAO-BAI-TAP-LON.md) | Báo cáo bài tập lớn đầy đủ 5 chương (kiến trúc, CSDL, triển khai, kết quả kiểm thử, hạn chế) |
 | [docs/KICH-BAN-DEMO-BAO-VE.md](./docs/KICH-BAN-DEMO-BAO-VE.md) | Kịch bản demo trực tiếp 5–7 phút trước hội đồng và 12 câu hỏi vấn đáp kèm dẫn chứng mã nguồn |
-
-<!-- docs-sync-11 -->
