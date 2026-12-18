@@ -338,4 +338,4 @@ dotnet test LibraryDistributedSystem.slnx --configuration Release --no-build --v
 | [BAO-CAO-BAI-TAP-LON.md](./BAO-CAO-BAI-TAP-LON.md) | Báo cáo bài tập lớn đầy đủ 5 chương (kiến trúc, CSDL, triển khai, kết quả kiểm thử, hạn chế) |
 | [docs/KICH-BAN-DEMO-BAO-VE.md](./docs/KICH-BAN-DEMO-BAO-VE.md) | Kịch bản demo trực tiếp 5–7 phút trước hội đồng và 12 câu hỏi vấn đáp kèm dẫn chứng mã nguồn |
 
-<!-- docs-sync-7 -->
+<!-- docs-sync-8 -->
